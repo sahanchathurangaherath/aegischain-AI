@@ -1,0 +1,15 @@
+{
+  "urls": [
+    { "name": "1. Platform Core (Auth, Org, RBAC, Order Book)", "url": "/api/v1/core/schema/" },
+    { "name": "2. Inventory Service",                           "url": "/api/v1/inventory/schema/" },
+    { "name": "3. Procurement Service",                         "url": "/api/v1/procurement/schema/" },
+    { "name": "4. Sales Service",                               "url": "/api/v1/sales/schema/" },
+    { "name": "5. CMS — Cutting, RSMS & Lay/Panel QC",          "url": "/api/v1/cms/schema/" },
+    { "name": "6. EMS — Embellishment, Auto-Plan & WIP",        "url": "/api/v1/ems/schema/" },
+    { "name": "7. AI Orchestrator (Agents, Chat, Approvals)",   "url": "/api/v1/ai/openapi.json" },
+    { "name": "8. ML Inference (Forecast & Risk Scoring)",      "url": "/api/v1/ml/openapi.json" }
+  ],
+  "deepLinking": true,
+  "persistAuthorization": true,
+  "displayRequestDuration": true
+}

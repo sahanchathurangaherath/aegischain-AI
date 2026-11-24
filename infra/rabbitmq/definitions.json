@@ -1,0 +1,130 @@
+{
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "exchanges": [
+    {
+      "name": "aegis.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "aegis.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "aegis.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "ai.events.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "aegis.dlx",
+        "x-dead-letter-routing-key": "dead-letter"
+      }
+    },
+    {
+      "name": "cms.events.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "aegis.dlx",
+        "x-dead-letter-routing-key": "dead-letter"
+      }
+    },
+    {
+      "name": "ems.events.q",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "aegis.dlx",
+        "x-dead-letter-routing-key": "dead-letter"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "aegis.dlx",
+      "vhost": "/",
+      "destination": "aegis.dlq",
+      "destination_type": "queue",
+      "routing_key": "dead-letter",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "ai.events.q",
+      "destination_type": "queue",
+      "routing_key": "inventory.#",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "ai.events.q",
+      "destination_type": "queue",
+      "routing_key": "procurement.#",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "ai.events.q",
+      "destination_type": "queue",
+      "routing_key": "sales.#",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "ai.events.q",
+      "destination_type": "queue",
+      "routing_key": "cms.#",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "ai.events.q",
+      "destination_type": "queue",
+      "routing_key": "ems.#",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "ems.events.q",
+      "destination_type": "queue",
+      "routing_key": "cms.bundle.#",
+      "arguments": {}
+    },
+    {
+      "source": "aegis.events",
+      "vhost": "/",
+      "destination": "cms.events.q",
+      "destination_type": "queue",
+      "routing_key": "ems.bundle.#",
+      "arguments": {}
+    }
+  ]
+}

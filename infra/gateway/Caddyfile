@@ -1,0 +1,78 @@
+# =============================================================================
+# AegisChain Local API Gateway (Caddy 2)
+# Single entry point on http://localhost for Unified Swagger Hub + all services
+# =============================================================================
+
+:80 {
+	# Gateway health check
+	handle /health {
+		respond "aegischain-gateway: ok" 200
+	}
+
+	# Redirect root to Unified Swagger UI
+	handle / {
+		redir /docs/ 302
+	}
+
+	# Unified Swagger UI Hub (aggregates all microservice OpenAPI schemas)
+	redir /docs /docs/ 302
+	handle /docs* {
+		reverse_proxy swagger-hub:8080
+	}
+
+	# Serve Swagger Hub config JSON
+	handle /swagger-config.json {
+		root * /etc/caddy/swagger
+		file_server
+	}
+
+	# ERP Microservices (Django 5 + DRF)
+	handle /api/v1/core/* {
+		reverse_proxy platform-core:8000 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	handle /api/v1/inventory/* {
+		reverse_proxy inventory-service:8000 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	handle /api/v1/procurement/* {
+		reverse_proxy procurement-service:8000 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	handle /api/v1/sales/* {
+		reverse_proxy sales-service:8000 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	handle /api/v1/cms/* {
+		reverse_proxy cms-service:8000 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	handle /api/v1/ems/* {
+		reverse_proxy ems-service:8000 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	# AI & ML Microservices (FastAPI)
+	handle /api/v1/ai/* {
+		reverse_proxy ai-orchestrator:8001 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+
+	handle /api/v1/ml/* {
+		reverse_proxy ml-inference:8003 {
+			header_up X-Correlation-ID {http.request.uuid}
+		}
+	}
+}

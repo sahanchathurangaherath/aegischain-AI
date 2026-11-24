@@ -1,0 +1,42 @@
+# =============================================================================
+# AegisChain — ERP Microservices Compose (WSL2 Docker Engine)
+# Attaches to `aegis_ms_network` created by docker-compose.base.yml
+#
+# Run from WSL2 Ubuntu:
+#   docker compose --env-file .env -f infra/compose/docker-compose.base.yml -f infra/compose/docker-compose.erp.yml up -d --build
+# =============================================================================
+
+services:
+  platform-core:
+    build:
+      context: ../..
+      dockerfile: services/platform-core-service/Dockerfile
+    container_name: aegis_ms_platform_core
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-core-secret-key}
+      ALLOWED_HOSTS: "localhost,127.0.0.1,platform-core"
+      DB_SCHEMA: core
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${CORE_DB_USER:-core_usr}
+      DB_PASSWORD: ${CORE_DB_PASSWORD:-core_usr_dev_pass}
+      DB_HOST: pgbouncer
+      DB_PORT: "6432"
+      JWT_ISSUER: ${JWT_ISSUER:-aegischain-core}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_ms_network
