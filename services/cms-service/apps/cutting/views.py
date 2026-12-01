@@ -1,21 +1,28 @@
 from __future__ import annotations
 
-from django.db.models import F
+from decimal import Decimal
+
+from django.db.models import F, Sum
+from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from aegis_common.auth import AegisPrincipal
 from aegis_common.rbac import rls_scope
 from apps.cutting.events import emit_cms_event
 from apps.cutting.models import CutBundle, CutOrder, FabricRoll, LayQCInspection, OrderBookCMSView
+from apps.cutting.rsms import generate_rsms_scenarios
 from apps.cutting.serializers import (
+    AtomicRollReserveSerializer,
     CutBundleSerializer,
     CutOrderSerializer,
     FabricRollSerializer,
     LayQCInspectionSerializer,
     OrderBookCMSSerializer,
+    RSMSRecommendRequestSerializer,
 )
 
 
@@ -50,6 +57,7 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
         "create": "cms.roll.reserve",
         "update": "cms.roll.reserve",
         "partial_update": "cms.roll.reserve",
+        "reserve_atomic": "cms.roll.reserve",
     }
     queryset = FabricRoll.objects.all()
 
@@ -65,6 +73,120 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer: FabricRollSerializer) -> None:
         p: AegisPrincipal = self.request.user
         serializer.save(tenant_id=p.tenant_id, branch_id=p.active_branch_id, created_by=p.user_id)
+
+    @extend_schema(request=AtomicRollReserveSerializer)
+    @action(detail=False, methods=["post"], url_path="reserve-atomic")
+    def reserve_atomic(self, request: Request) -> Response:
+        """
+        Deadlock-free atomic roll reservation:
+        locks requested rolls in sorted UUID order (`select_for_update().order_by("id")`),
+        blocks negative balances with 422, and emits `cms.roll.shortage.v1` if stock drops < 50m.
+        """
+
+        def _reserve() -> Response:
+            p: AegisPrincipal = request.user
+            ser = AtomicRollReserveSerializer(data=request.data)
+            ser.is_valid(raise_exception=True)
+            data = ser.validated_data
+
+            sorted_ids = sorted(data["roll_ids"])
+            rolls = list(
+                FabricRoll.objects.select_for_update()
+                .filter(id__in=sorted_ids, status=FabricRoll.Status.AVAILABLE)
+                .order_by("id")
+            )
+            if len(rolls) != len(sorted_ids):
+                return Response(
+                    {"code": "ROLL_UNAVAILABLE", "detail": "One or more rolls are not available."},
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
+
+            total_avail = sum((r.available_length_m for r in rolls), Decimal("0.00"))
+            remaining_to_issue: Decimal = data["length_to_issue_m"]
+            if total_avail < remaining_to_issue:
+                return Response(
+                    {
+                        "code": "INSUFFICIENT_FABRIC",
+                        "detail": f"Requested {remaining_to_issue}m but only {total_avail}m available.",
+                    },
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
+
+            updated_rolls: list[dict] = []
+            affected_fabrics: set[str] = set()
+            for r in rolls:
+                if remaining_to_issue <= Decimal("0.00"):
+                    break
+                take = min(r.available_length_m, remaining_to_issue)
+                r.available_length_m = (r.available_length_m - take).quantize(Decimal("0.01"))
+                r.status = FabricRoll.Status.DEPLETED if r.available_length_m == Decimal("0.00") else FabricRoll.Status.AVAILABLE
+                r.version += 1
+                r.updated_by = p.user_id
+                r.save(update_fields=["available_length_m", "status", "version", "updated_by", "updated_at"])
+                remaining_to_issue -= take
+                affected_fabrics.add(r.fabric_code)
+                updated_rolls.append(
+                    {
+                        "roll_id": str(r.id),
+                        "roll_code": r.roll_code,
+                        "issued_m": str(take),
+                        "remaining_m": str(r.available_length_m),
+                        "status": r.status,
+                    }
+                )
+
+            # Check fabric shortage threshold (< 50m remaining across tenant)
+            for fab in affected_fabrics:
+                agg = FabricRoll.objects.filter(
+                    fabric_code=fab, status=FabricRoll.Status.AVAILABLE
+                ).aggregate(total=Sum("available_length_m"))
+                rem = agg["total"] or Decimal("0.00")
+                if rem < Decimal("50.00"):
+                    emit_cms_event(
+                        event_type="cms.roll.shortage.v1",
+                        tenant_id=str(p.tenant_id),
+                        branch_id=p.active_branch_id,
+                        correlation_id=getattr(request, "correlation_id", ""),
+                        payload={
+                            "fabric_code": fab,
+                            "remaining_length_m": str(rem),
+                            "triggered_by_cut_order": data["cut_order_no"],
+                        },
+                    )
+
+            return Response({"cut_order_no": data["cut_order_no"], "issued_rolls": updated_rolls})
+
+        return self._run_scoped(request, _reserve)
+
+
+class RSMSRecommendView(RLSMixin, APIView):
+    """RSMS v1: rule-based roll & lay scenario recommender (Decimal math, zero floats)."""
+
+    module_code = "cms"
+    required_permission = "cms.roll.view"
+
+    @extend_schema(request=RSMSRecommendRequestSerializer)
+    def post(self, request: Request) -> Response:
+        def _recommend() -> Response:
+            ser = RSMSRecommendRequestSerializer(data=request.data)
+            ser.is_valid(raise_exception=True)
+            data = ser.validated_data
+            scenarios = generate_rsms_scenarios(
+                fabric_code=data["fabric_code"],
+                required_length_m=data["required_length_m"],
+                min_width_mm=data["min_width_mm"],
+                shade_group=data.get("shade_group") or None,
+            )
+            return Response(
+                {
+                    "fabric_code": data["fabric_code"],
+                    "required_length_m": str(data["required_length_m"]),
+                    "scenario_count": len(scenarios),
+                    "scenarios": scenarios,
+                }
+            )
+
+        return self._run_scoped(request, _recommend)
 
 
 class CutOrderViewSet(RLSMixin, viewsets.ModelViewSet):

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.cutting.models import CutBundle, CutOrder, FabricRoll, LayQCInspection, OrderBookCMSView
@@ -69,3 +71,16 @@ class CutBundleSerializer(serializers.ModelSerializer):
         model = CutBundle
         fields = ["id", "bundle_code", "cut_order", "size_code", "quantity", "status", "created_at"]
         read_only_fields = ["id", "status", "created_at"]
+
+
+class RSMSRecommendRequestSerializer(serializers.Serializer):
+    fabric_code = serializers.CharField(max_length=64)
+    required_length_m = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.10"))
+    min_width_mm = serializers.IntegerField(default=1450, min_value=500)
+    shade_group = serializers.CharField(max_length=32, required=False, allow_blank=True)
+
+
+class AtomicRollReserveSerializer(serializers.Serializer):
+    roll_ids = serializers.ListField(child=serializers.UUIDField(), min_length=1)
+    length_to_issue_m = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.10"))
+    cut_order_no = serializers.CharField(max_length=64)

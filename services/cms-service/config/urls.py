@@ -9,6 +9,7 @@ from apps.cutting.views import (
     CutOrderViewSet,
     FabricRollViewSet,
     LayQCInspectionViewSet,
+    RSMSRecommendView,
 )
 
 router = DefaultRouter()
@@ -23,5 +24,6 @@ urlpatterns = [
     path("health/ready/", health_ready, name="health-ready"),
     path("api/v1/cms/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/cms/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/v1/cms/rsms/recommend/", RSMSRecommendView.as_view(), name="cms-rsms-recommend"),
     path("api/v1/cms/", include(router.urls)),
 ]
