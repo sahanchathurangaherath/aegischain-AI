@@ -3,6 +3,11 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from aegis_common.health import health_live, health_ready
+from apps.identity.console_views import (
+    CompanyConsoleViewSet,
+    EntitlementConsoleViewSet,
+    TenantUserCreateView,
+)
 from apps.identity.views import (
     BranchViewSet,
     DepartmentViewSet,
@@ -12,6 +17,10 @@ from apps.identity.views import (
     SwitchContextView,
 )
 from apps.order_book.views import OrderBookViewSet
+
+console_router = DefaultRouter()
+console_router.register("companies", CompanyConsoleViewSet, basename="console-company")
+console_router.register("entitlements", EntitlementConsoleViewSet, basename="console-entitlement")
 
 org_router = DefaultRouter()
 org_router.register("branches", BranchViewSet, basename="branch")
@@ -29,6 +38,8 @@ urlpatterns = [
     path("api/v1/core/auth/login/", LoginView.as_view(), name="auth-login"),
     path("api/v1/core/auth/switch-context/", SwitchContextView.as_view(), name="auth-switch-context"),
     path("api/v1/core/me/context/", MeContextView.as_view(), name="me-context"),
+    path("api/v1/core/console/", include(console_router.urls)),
+    path("api/v1/core/rbac/users/", TenantUserCreateView.as_view(), name="rbac-create-user"),
     path("api/v1/core/org/", include(org_router.urls)),
     path("api/v1/core/order-book/", include(order_book_router.urls)),
 ]
