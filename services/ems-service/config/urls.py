@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 
 from aegis_common.health import health_live, health_ready
 from apps.embellishment.views import (
+    EMSAutoPlanRecommendView,
     EMSDevelopmentViewSet,
     EMSMobileScanViewSet,
     EMSOrderBookViewSet,
@@ -23,5 +24,6 @@ urlpatterns = [
     path("health/ready/", health_ready, name="health-ready"),
     path("api/v1/ems/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/ems/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/v1/ems/auto-plan/recommend/", EMSAutoPlanRecommendView.as_view(), name="ems-autoplan-recommend"),
     path("api/v1/ems/", include(router.urls)),
 ]

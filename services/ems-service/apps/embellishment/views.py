@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from aegis_common.auth import AegisPrincipal
 from aegis_common.rbac import rls_scope
+from apps.embellishment.autoplan import compute_ems_autoplan
 from apps.embellishment.events import emit_ems_event
 from apps.embellishment.models import (
     EMSDevelopment,
@@ -15,6 +18,7 @@ from apps.embellishment.models import (
     SupplierWIPBundle,
 )
 from apps.embellishment.serializers import (
+    EMSAutoPlanRequestSerializer,
     EMSDevelopmentSerializer,
     EMSMobileScanSerializer,
     EMSVendorSerializer,
@@ -175,3 +179,41 @@ class EMSMobileScanViewSet(RLSMixin, viewsets.ModelViewSet):
             return Response(EMSMobileScanSerializer(scan).data, status=status.HTTP_201_CREATED)
 
         return self._run_scoped(request, _create)
+
+
+class EMSAutoPlanRecommendView(RLSMixin, APIView):
+    """EMS Auto-Plan: allocates embellishment qty across vendors by live WIP & reliability."""
+
+    module_code = "ems"
+    required_permission = "ems.autoplan.manage"
+
+    @extend_schema(request=EMSAutoPlanRequestSerializer)
+    def post(self, request: Request) -> Response:
+        def _plan() -> Response:
+            p: AegisPrincipal = request.user
+            ser = EMSAutoPlanRequestSerializer(data=request.data)
+            ser.is_valid(raise_exception=True)
+            data = ser.validated_data
+
+            plan = compute_ems_autoplan(
+                technique=data["technique"],
+                total_qty=data["total_qty"],
+                target_days=data["target_days"],
+            )
+            if plan["capacity_exceeded"]:
+                emit_ems_event(
+                    event_type="ems.autoplan.capacity_exceeded.v1",
+                    tenant_id=str(p.tenant_id),
+                    branch_id=p.active_branch_id,
+                    correlation_id=getattr(request, "correlation_id", ""),
+                    payload={
+                        "sales_order_no": data["sales_order_no"],
+                        "technique": data["technique"],
+                        "requested_qty": data["total_qty"],
+                        "unallocated_qty": plan["unallocated_qty"],
+                        "target_days": data["target_days"],
+                    },
+                )
+            return Response(plan)
+
+        return self._run_scoped(request, _plan)

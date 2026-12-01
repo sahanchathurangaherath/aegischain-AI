@@ -92,3 +92,10 @@ class EMSMobileScanSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "created_at"]
+
+
+class EMSAutoPlanRequestSerializer(serializers.Serializer):
+    sales_order_no = serializers.CharField(max_length=64, default="SO-2026-221")
+    technique = serializers.ChoiceField(choices=EMSVendor.Technique.choices, default=EMSVendor.Technique.PRINT)
+    total_qty = serializers.IntegerField(min_value=1)
+    target_days = serializers.IntegerField(min_value=1, max_value=60, default=4)
