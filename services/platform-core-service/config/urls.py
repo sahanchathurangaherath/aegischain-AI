@@ -11,10 +11,14 @@ from apps.identity.views import (
     MeContextView,
     SwitchContextView,
 )
+from apps.order_book.views import OrderBookViewSet
 
-router = DefaultRouter()
-router.register("branches", BranchViewSet, basename="branch")
-router.register("departments", DepartmentViewSet, basename="department")
+org_router = DefaultRouter()
+org_router.register("branches", BranchViewSet, basename="branch")
+org_router.register("departments", DepartmentViewSet, basename="department")
+
+order_book_router = DefaultRouter()
+order_book_router.register("", OrderBookViewSet, basename="order-book")
 
 urlpatterns = [
     path("health/live/", health_live, name="health-live"),
@@ -25,5 +29,6 @@ urlpatterns = [
     path("api/v1/core/auth/login/", LoginView.as_view(), name="auth-login"),
     path("api/v1/core/auth/switch-context/", SwitchContextView.as_view(), name="auth-switch-context"),
     path("api/v1/core/me/context/", MeContextView.as_view(), name="me-context"),
-    path("api/v1/core/org/", include(router.urls)),
+    path("api/v1/core/org/", include(org_router.urls)),
+    path("api/v1/core/order-book/", include(order_book_router.urls)),
 ]

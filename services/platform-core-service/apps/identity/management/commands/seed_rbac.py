@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from aegis_common.rbac import rls_scope
 from apps.identity.models import (
     Branch,
     Company,
@@ -16,6 +18,7 @@ from apps.identity.models import (
     TenantEntitlement,
     UserBranchDepartmentRole,
 )
+from apps.order_book.models import OrderBookEntry
 
 DEMO_PASSWORD = "Test@1234"
 
@@ -230,4 +233,45 @@ class Command(BaseCommand):
             role=role_map["cutting_supervisor"],
         )
 
-        self.stdout.write(self.style.SUCCESS("Seeded RBAC hierarchy cleanly! Password for all users: Test@1234"))
+        # 5. Seed Sample Order Book Entries (proves FORCE ROW LEVEL SECURITY works per tenant!)
+        with rls_scope(tenant_id=str(acme.id), branch_id=str(kat.id)):
+            OrderBookEntry.objects.update_or_create(
+                tenant_id=acme.id,
+                sales_order_no="SO-2026-221",
+                style_code="ST-POLO-88",
+                color_name="Navy Blue",
+                defaults={
+                    "branch_id": kat.id,
+                    "po_number": "PO-ACME-4401",
+                    "buyer_name": "Nordic Apparel Group",
+                    "fabric_code": "FAB-PIQUE-220GSM",
+                    "size_matrix": {"S": 120, "M": 240, "L": 180, "XL": 60},
+                    "total_qty": 600,
+                    "has_graphic": True,
+                    "ex_factory_date": date.today() + timedelta(days=21),
+                    "unit_fob_usd": Decimal("11.50"),
+                },
+            )
+
+        with rls_scope(tenant_id=str(beta.id), branch_id=str(colombo.id)):
+            OrderBookEntry.objects.update_or_create(
+                tenant_id=beta.id,
+                sales_order_no="SO-2026-999",
+                style_code="ST-TEE-12",
+                color_name="Optic White",
+                defaults={
+                    "branch_id": colombo.id,
+                    "po_number": "PO-BETA-7701",
+                    "buyer_name": "EuroBasics Ltd",
+                    "fabric_code": "FAB-JERSEY-180GSM",
+                    "size_matrix": {"S": 200, "M": 300, "L": 200},
+                    "total_qty": 700,
+                    "has_graphic": False,
+                    "ex_factory_date": date.today() + timedelta(days=14),
+                    "unit_fob_usd": Decimal("6.25"),
+                },
+            )
+
+        self.stdout.write(
+            self.style.SUCCESS("Seeded RBAC hierarchy + Order Book cleanly! Password for all users: Test@1234")
+        )

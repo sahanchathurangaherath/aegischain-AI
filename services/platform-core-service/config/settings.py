@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "apps.identity",
+    "apps.order_book",
 ]
 
 AUTH_USER_MODEL = "identity.CoreUser"
