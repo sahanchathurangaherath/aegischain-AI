@@ -74,16 +74,16 @@ BEGIN
             mig_user, svc, rt_user
         );
 
-        -- Ensure search_path defaults cleanly
-        IF svc = 'core' THEN
-            EXECUTE format('ALTER ROLE %I SET search_path = core, public', rt_user);
-            EXECUTE format('ALTER ROLE %I SET search_path = core, public', mig_user);
-        ELSE
-            EXECUTE format('ALTER ROLE %I SET search_path = %I, core, public', rt_user, svc);
-            EXECUTE format('ALTER ROLE %I SET search_path = %I, core, public', mig_user, svc);
-            -- Grant USAGE on `core` so runtime users can read approved versioned views (granted per-view in Phase 1).
+        -- Keep search_path strictly on the service's own schema (never include `core`!)
+        -- so Django never resolves `core.django_migrations` when migrating a new service.
+        -- Shared views & RLS helpers are always explicitly schema-qualified (`"core"."v_..."`).
+        EXECUTE format('ALTER ROLE %I SET search_path = %I, public', rt_user, svc);
+        EXECUTE format('ALTER ROLE %I SET search_path = %I, public', mig_user, svc);
+        IF svc <> 'core' THEN
+            -- Grant USAGE on `core` so runtime users can read approved versioned views (granted per-view in Phase 1)
+            -- and migrators can reference `core.current_tenant_id()` in RLS policies.
             -- NOTE: No table-level grants on `core` are given here — zero cross-schema table access by default!
-            EXECUTE format('GRANT USAGE ON SCHEMA core TO %I', rt_user);
+            EXECUTE format('GRANT USAGE ON SCHEMA core TO %I, %I', rt_user, mig_user);
         END IF;
     END LOOP;
 END

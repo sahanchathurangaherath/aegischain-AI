@@ -36,7 +36,7 @@ ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 
 # PgBouncer transaction-pooling + Schema-per-Service database configuration
-_search_path = "core,public" if DB_SCHEMA == "core" else f"{DB_SCHEMA},core,public"
+_search_path = f"{DB_SCHEMA},public"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",

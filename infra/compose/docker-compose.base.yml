@@ -105,8 +105,8 @@ services:
     image: swaggerapi/swagger-ui:v5.17.14
     container_name: aegis_ms_swagger_hub
     environment:
-      CONFIG_URL: /swagger-config.json
       BASE_URL: /docs
+      CONFIG_URL: /swagger-config.json
     networks:
       - aegis_ms_network
 

@@ -20,8 +20,9 @@
 		reverse_proxy swagger-hub:8080
 	}
 
-	# Serve Swagger Hub config JSON
+	# Serve Swagger Hub config JSON (no-store so dropdown updates immediately)
 	handle /swagger-config.json {
+		header Cache-Control "no-store"
 		root * /etc/caddy/swagger
 		file_server
 	}
