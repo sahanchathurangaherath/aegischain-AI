@@ -1,0 +1,84 @@
+# =============================================================================
+# AegisChain — AI Microservices Compose (WSL2 Docker Engine)
+# Starts: ai-orchestrator (FastAPI :8001) + ai-worker (RabbitMQ consumer)
+#
+# Run from WSL2 Ubuntu:
+#   docker compose --env-file .env \
+#     -f infra/compose/docker-compose.base.yml \
+#     -f infra/compose/docker-compose.erp.yml \
+#     -f infra/compose/docker-compose.ai.yml up -d --build
+# =============================================================================
+
+services:
+  mcp-gateway:
+    build:
+      context: ../..
+      dockerfile: ai-services/mcp-gateway-service/Dockerfile
+    container_name: aegis_ms_mcp_gateway
+    environment:
+      ERP_GATEWAY_URL: http://caddy:80
+      JWT_JWKS_URL: ${JWT_JWKS_URL:-http://platform-core:8000/api/v1/core/.well-known/jwks.json}
+      JWT_ISSUER: ${JWT_ISSUER:-aegischain-core}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
+      TOOL_TIMEOUT_SECONDS: "2.5"
+    depends_on:
+      platform-core:
+        condition: service_healthy
+      caddy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_ms_network
+
+  ai-orchestrator:
+    build:
+      context: ../..
+      dockerfile: ai-services/ai-orchestrator-service/Dockerfile
+    container_name: aegis_ms_ai_orchestrator
+    environment:
+      DATABASE_URL: "postgresql://${AI_DB_USER:-ai_usr}:${AI_DB_PASSWORD:-ai_usr_dev_pass}@pgbouncer:6432/${AEGIS_DB_NAME:-aegis_db}"
+      MCP_GATEWAY_URL: http://mcp-gateway:8004
+      JWT_JWKS_URL: ${JWT_JWKS_URL:-http://platform-core:8000/api/v1/core/.well-known/jwks.json}
+      JWT_ISSUER: ${JWT_ISSUER:-aegischain-core}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      platform-core:
+        condition: service_healthy
+      mcp-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_ms_network
+
+  ai-worker:
+    build:
+      context: ../..
+      dockerfile: ai-services/ai-orchestrator-service/Dockerfile
+    container_name: aegis_ms_ai_worker
+    command: ["python", "-m", "events.worker"]
+    environment:
+      DATABASE_URL: "postgresql://${AI_DB_USER:-ai_usr}:${AI_DB_PASSWORD:-ai_usr_dev_pass}@pgbouncer:6432/${AEGIS_DB_NAME:-aegis_db}"
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - aegis_ms_network
