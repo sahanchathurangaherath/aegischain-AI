@@ -13,6 +13,7 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /libs/aegis-py-common /libs/aegis-py-common
 COPY --chown=app:app services/platform-core-service .
+RUN mkdir -p /tmp/aegis_jwt_keys && chown app:app /tmp/aegis_jwt_keys
 USER app
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000

@@ -26,6 +26,8 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
+    volumes:
+      - aegis_jwt_keys:/tmp/aegis_jwt_keys
     depends_on:
       pgbouncer:
         condition: service_healthy
@@ -132,3 +134,6 @@ services:
         condition: service_healthy
     networks:
       - aegis_ms_network
+
+volumes:
+  aegis_jwt_keys:
