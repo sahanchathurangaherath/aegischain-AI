@@ -40,3 +40,95 @@ services:
       retries: 5
     networks:
       - aegis_ms_network
+
+  cms-service:
+    build:
+      context: ../..
+      dockerfile: services/cms-service/Dockerfile
+    container_name: aegis_ms_cms
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-cms-secret-key}
+      ALLOWED_HOSTS: "localhost,127.0.0.1,cms-service"
+      DB_SCHEMA: cms
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${CMS_DB_USER:-cms_usr}
+      DB_PASSWORD: ${CMS_DB_PASSWORD:-cms_usr_dev_pass}
+      DB_HOST: pgbouncer
+      DB_PORT: "6432"
+      JWT_JWKS_URL: ${JWT_JWKS_URL:-http://platform-core:8000/api/v1/core/.well-known/jwks.json}
+      JWT_ISSUER: ${JWT_ISSUER:-aegischain-core}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      platform-core:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_ms_network
+
+  ems-service:
+    build:
+      context: ../..
+      dockerfile: services/ems-service/Dockerfile
+    container_name: aegis_ms_ems
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-ems-secret-key}
+      ALLOWED_HOSTS: "localhost,127.0.0.1,ems-service"
+      DB_SCHEMA: ems
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${EMS_DB_USER:-ems_usr}
+      DB_PASSWORD: ${EMS_DB_PASSWORD:-ems_usr_dev_pass}
+      DB_HOST: pgbouncer
+      DB_PORT: "6432"
+      JWT_JWKS_URL: ${JWT_JWKS_URL:-http://platform-core:8000/api/v1/core/.well-known/jwks.json}
+      JWT_ISSUER: ${JWT_ISSUER:-aegischain-core}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      platform-core:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_ms_network
+
+  ems-worker:
+    build:
+      context: ../..
+      dockerfile: services/ems-service/Dockerfile
+    container_name: aegis_ms_ems_worker
+    command: ["python", "-m", "apps.embellishment.worker"]
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-ems-secret-key}
+      DB_SCHEMA: ems
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${EMS_DB_USER:-ems_usr}
+      DB_PASSWORD: ${EMS_DB_PASSWORD:-ems_usr_dev_pass}
+      DB_HOST: pgbouncer
+      DB_PORT: "6432"
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - aegis_ms_network
