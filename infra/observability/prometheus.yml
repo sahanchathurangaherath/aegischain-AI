@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: "aegis-ml-inference"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ml-inference:8003"]
+
+  - job_name: "aegis-ai-orchestrator"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-orchestrator:8001"]
+
+  - job_name: "aegis-mcp-gateway"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["mcp-gateway:8004"]

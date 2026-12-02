@@ -1,0 +1,141 @@
+
+# AegisChain —  Infrastructure (WSL2 Docker Engine + Docker Hub)
+
+
+name: aegischain-ms
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: aegis_ms_postgres
+    environment:
+      POSTGRES_DB: ${AEGIS_DB_NAME:-aegis_db}
+      POSTGRES_USER: ${AEGIS_DB_ADMIN_USER:-aegis_admin}
+      POSTGRES_PASSWORD: ${AEGIS_DB_ADMIN_PASSWORD:-change_me_aegis_admin_pass}
+    ports:
+      - "5433:5432"   # 5433 on host avoids clashing with legacy monolith on 5432
+    volumes:
+      - aegis_pg_data:/var/lib/postgresql/data
+      - ../postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+      - ../postgres/03-ai-schema-tables.sql:/docker-entrypoint-initdb.d/02-ai-schema-tables.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AEGIS_DB_ADMIN_USER:-aegis_admin} -d ${AEGIS_DB_NAME:-aegis_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - aegis_ms_network
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p2
+    container_name: aegis_ms_pgbouncer
+    volumes:
+      - ../postgres/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ../postgres/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "${PGBOUNCER_PORT:-6432}:6432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U ${AEGIS_DB_ADMIN_USER:-aegis_admin} -d ${AEGIS_DB_NAME:-aegis_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - aegis_ms_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: aegis_ms_redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - aegis_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - aegis_ms_network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: aegis_ms_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-aegis_mq}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-change_me_rabbitmq_pass}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - aegis_rabbitmq_data:/var/lib/rabbitmq
+      - ../rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ../rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - aegis_ms_network
+
+  minio:
+    image: pgsty/silo:latest
+    container_name: aegis_ms_minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-aegis_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio_pass}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - aegis_minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - aegis_ms_network
+
+  swagger-hub:
+    image: swaggerapi/swagger-ui:v5.17.14
+    container_name: aegis_ms_swagger_hub
+    environment:
+      BASE_URL: /docs
+      CONFIG_URL: /swagger-config.json
+    networks:
+      - aegis_ms_network
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: aegis_ms_gateway
+    ports:
+      - "80:80"
+    volumes:
+      - ../gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../swagger-hub:/etc/caddy/swagger:ro
+    depends_on:
+      - swagger-hub
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - aegis_ms_network
+
+networks:
+  aegis_ms_network:
+    name: aegis_ms_network
+    driver: bridge
+
+volumes:
+  aegis_pg_data:
+  aegis_redis_data:
+  aegis_rabbitmq_data:
+  aegis_minio_data:

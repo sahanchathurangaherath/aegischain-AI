@@ -1,0 +1,5 @@
+"aegis_admin" "change_me_aegis_admin_pass"
+"core_usr" "core_usr_dev_pass"
+"cms_usr" "cms_usr_dev_pass"
+"ems_usr" "ems_usr_dev_pass"
+"ai_usr" "ai_usr_dev_pass"

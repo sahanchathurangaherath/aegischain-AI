@@ -1,0 +1,66 @@
+# =============================================================================
+# AegisChain Local API Gateway (Caddy 2)
+# Single entry point on http://localhost for Unified Swagger Hub + ORIGIN services
+# =============================================================================
+
+(preserve_or_mint_correlation_id) {
+	@missing_corr not header_regexp X-Correlation-ID .+
+	request_header @missing_corr X-Correlation-ID {http.request.uuid}
+}
+
+:80 {
+	# Gateway health check
+	handle /health {
+		respond "aegischain-gateway: ok" 200
+	}
+
+	# Redirect root to Unified Swagger UI
+	handle / {
+		redir /docs/ 302
+	}
+
+	# Unified Swagger UI Hub (aggregates all microservice OpenAPI schemas)
+	redir /docs /docs/ 302
+	handle /docs* {
+		reverse_proxy swagger-hub:8080
+	}
+
+	# Serve Swagger Hub config JSON (no-store so dropdown updates immediately)
+	handle /swagger-config.json {
+		header Cache-Control "no-store"
+		root * /etc/caddy/swagger
+		file_server
+	}
+
+	# ERP Microservices (Django 5 + DRF)
+	handle /api/v1/core/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy platform-core:8000
+	}
+
+	handle /api/v1/cms/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy cms-service:8000
+	}
+
+	handle /api/v1/ems/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy ems-service:8000
+	}
+
+	# AI & ML Microservices (FastAPI)
+	handle /api/v1/ai/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy ai-orchestrator:8001
+	}
+
+	handle /api/v1/ml/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy ml-inference:8003
+	}
+
+	handle /api/v1/mcp/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy mcp-gateway:8004
+	}
+}

@@ -1,0 +1,13 @@
+{
+  "urls": [
+    { "name": "1. Platform Core (Auth, Org, RBAC, Order Book)", "url": "/api/v1/core/schema/" },
+    { "name": "2. CMS — Cutting, RSMS & Lay/Panel QC",          "url": "/api/v1/cms/schema/" },
+    { "name": "3. EMS — Embellishment, Auto-Plan & WIP",        "url": "/api/v1/ems/schema/" },
+    { "name": "4. AI Orchestrator (Agents, Chat, Approvals)",   "url": "/api/v1/ai/openapi.json" },
+    { "name": "5. ML Inference (Forecast & Risk Scoring)",      "url": "/api/v1/ml/openapi.json" },
+    { "name": "6. MCP Tool Gateway (Permission-Filtered Tools)","url": "/api/v1/mcp/openapi.json" }
+  ],
+  "deepLinking": true,
+  "persistAuthorization": true,
+  "displayRequestDuration": true
+}

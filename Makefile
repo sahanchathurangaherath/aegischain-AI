@@ -1,27 +1,59 @@
-.PHONY: up up-all down test lint seed logs replay-dlq
+.PHONY: up up-all down logs up-infra down-infra check-schemas verify-gate \
+        train-ml test test-common test-evals new-service
+
+# ==============================================================================
+# AEGISCHAIN MICROSERVICES STACK (ORIGIN v2.2 + ADR 0001)
+# ==============================================================================
+COMPOSE_BASE  = docker compose --env-file .env -f infra/compose/docker-compose.base.yml
+COMPOSE_STACK = $(COMPOSE_BASE) \
+                -f infra/compose/docker-compose.erp.yml \
+                -f infra/compose/docker-compose.ai.yml \
+                -f infra/compose/docker-compose.mlops.yml
+COMPOSE_FULL  = $(COMPOSE_STACK) -f infra/compose/docker-compose.obs.yml
 
 up:
-	docker compose --profile core up -d --build
+	$(COMPOSE_STACK) up -d --build
 
 up-all:
-	docker compose --profile core --profile mlops --profile obs up -d --build
+	$(COMPOSE_FULL) --profile mlops --profile obs up -d --build
 
 down:
-	docker compose --profile core --profile mlops --profile obs down
-
-test:
-	cd aegis_ai && uv run pytest -v
-	cd erp_core && uv run python manage.py test
-
-lint:
-	cd aegis_ai && uv run ruff check . && uv run ruff format --check .
-	cd erp_core && uv run ruff check . && uv run ruff format --check .
-
-seed:
-	docker compose exec erp python manage.py seed_data
+	$(COMPOSE_FULL) --profile mlops --profile obs down
 
 logs:
-	docker compose logs -f --tail=100
+	$(COMPOSE_STACK) logs -f --tail=100
 
-replay-dlq:
-	docker compose exec erp python manage.py replay_dlq
+up-infra:
+	$(COMPOSE_BASE) up -d
+
+down-infra:
+	$(COMPOSE_BASE) down
+
+check-schemas:
+	bash infra/scripts/check-schemas.sh
+
+verify-gate:
+	python3 tools/checks/verify_phase3_gate.py
+
+train-ml:
+	cd ml-pipelines && uv run python -m training.train_and_register
+
+test-common:
+	cd libs/aegis-py-common && uv run --extra dev pytest -v
+
+test:
+	cd libs/aegis-py-common && uv run --extra dev pytest -v
+	cd services/platform-core-service && uv run --extra dev pytest -v
+	cd services/cms-service && uv run --extra dev pytest -v
+	cd services/ems-service && uv run --extra dev pytest -v
+	cd ai-services/ai-orchestrator-service && uv run --extra dev pytest -v
+	cd ai-services/mcp-gateway-service && uv run --extra dev pytest -v
+	cd ai-services/ml-inference-service && uv run --extra dev pytest -v
+	cd ml-pipelines && uv run --extra dev pytest -v tests
+
+test-evals:
+	cd ml-pipelines && uv run --extra dev pytest -v agent_evals
+
+# Usage: make new-service name=pms
+new-service:
+	python3 tools/scaffold/new_service.py $(name)
