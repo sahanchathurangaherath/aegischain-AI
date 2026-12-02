@@ -5,21 +5,20 @@
 
 ---
 
-## 1. Legacy Monolith Leftover Audit (Old vs. New Architecture)
+## 1. Legacy Monolith Cleanup (Completed)
 
-During the Strangler Fig migration from the original monolith to the ORIGIN-aligned microservices architecture, several **legacy folders and files were intentionally left in the repository** as reference or because old CI/Makefile targets still point to them.
+The retired monolithic folders and files from the pre-microservices architecture have been **completely removed** from the repository (preserved in Git history):
 
-| Legacy Path | Old Role | Replaced By (New Microservices) | Still Referenced By | Safe to Remove? |
-| :--- | :--- | :--- | :--- | :--- |
-| `erp_core/` | Monolithic Django ERP (`core`, `documents`, `inventory`, `procurement`, `sales`) | `services/platform-core-service/`, `services/cms-service/`, `services/ems-service/` | `Makefile` (`test`, `lint`, `seed`, `replay-dlq`), `docker-compose.yml`, `.github/workflows/ci.yml` | **Archive/delete only after** updating `.github/workflows/ci.yml` & `Makefile` |
-| `aegis_ai/` | Monolithic AI harness (`inventory_agent`, `forecast_agent`, `supplier_risk_agent`) | `ai-services/ai-orchestrator-service/` + `ai-services/mcp-gateway-service/` | `Makefile` (`test`, `lint`), `docker-compose.yml`, `.github/workflows/ci.yml`, `.github/workflows/eval.yml` | **Archive/delete only after** updating `.github/workflows/` |
-| `ml/` | Legacy SKU demand forecasting pipeline (`data/`, `features/`, `models/`, `eval/`, `serving/`) | `ml-pipelines/` + `ai-services/ml-inference-service/` | Root `docker-compose.yml` (`docker/Dockerfile.model`) | **Yes** — safe to remove once root `docker-compose.yml` is retired |
-| `mcp/erp_mcp_server.py` | Old stdio MCP prototype pointing at monolith | `ai-services/mcp-gateway-service/server.py` (HTTP/SSE + RBAC + Circuit Breaker) | None | **Yes — safe to delete now** |
-| `docker/` (`Dockerfile.erp`, `Dockerfile.ai`, `Dockerfile.model`) | Old monolith Dockerfiles | Per-service `Dockerfile` inside `services/*/` and `ai-services/*/` | Root `docker-compose.yml`, `.github/workflows/ci.yml` | **Remove together with** root `docker-compose.yml` & CI update |
-| Root `docker-compose.yml` | Old monolith Compose stack (Postgres `:5432`, `erp`, `ai`, `model`) | `infra/compose/docker-compose.{base,erp,ai,mlops,obs}.yml` | `Makefile` (`up`, `up-all`, `down`, `seed`) | **Remove once** `Makefile` points strictly to `infra/compose/` |
-| `docs/evals.md`, `docs/red-team.md` | Legacy monolith eval & red-team docs | `ml-pipelines/agent_evals/` + `docs/microservices/06-origin-transfer-checklist.md` | None | Keep as historical reference or archive |
+| Removed Legacy Path | Old Role | Replaced By (Active Microservices) | Status |
+| :--- | :--- | :--- | :---: |
+| `erp_core/` | Monolithic Django ERP (`core`, `documents`, `inventory`, `procurement`, `sales`) | `services/platform-core-service/`, `services/cms-service/`, `services/ems-service/` | ✅ Removed |
+| `aegis_ai/` | Monolithic AI harness (`inventory_agent`, `forecast_agent`, `supplier_risk_agent`) | `ai-services/ai-orchestrator-service/` + `ai-services/mcp-gateway-service/` | ✅ Removed |
+| `ml/` | Legacy SKU demand forecasting pipeline | `ml-pipelines/` + `ai-services/ml-inference-service/` | ✅ Removed |
+| `mcp/erp_mcp_server.py` | Old stdio MCP prototype | `ai-services/mcp-gateway-service/server.py` (HTTP/SSE + RBAC + Circuit Breaker) | ✅ Removed |
+| `docker/` | Old monolith Dockerfiles (`Dockerfile.{erp,ai,model}`) | Per-service `Dockerfile` inside `services/*/` and `ai-services/*/` | ✅ Removed |
+| Root `docker-compose.yml` | Old monolith Compose stack | `infra/compose/docker-compose.{base,erp,ai,mlops,obs}.yml` | ✅ Removed |
 
-> **Important:** None of the new microservices (`services/*`, `ai-services/*`, `ml-pipelines/`, `libs/aegis-py-common/`) import or depend on any legacy folder. All legacy folders are also excluded from Docker builds via root `.dockerignore`.
+> **Clean Repository State:** All active services, CI workflows (`.github/workflows/ci.yml`, `.github/workflows/eval.yml`), and `Makefile` targets run strictly on the ORIGIN-aligned microservices stack.
 
 ---
 
@@ -87,7 +86,9 @@ flowchart TB
 | `.gitattributes` | Enforces Unix `LF` line endings across `.sh`, `.py`, `.sql`, `.yml`, `Dockerfile`, and `Caddyfile` so WSL2 Linux containers never fail on Windows `CRLF`. |
 | `.gitignore` | Ignores `.venv/`, `.pytest_cache/`, `__pycache__/`, `.env`, and coverage files. |
 | `.pre-commit-config.yaml` | Configures `check-yaml`, `ruff`, `ruff-format`, and `detect-secrets` hooks. |
-| `Makefile` | Convenience commands (`make up-infra`, `make down-infra`, `make check-schemas`, `make test-common`, `make new-service name=qms`). |
+| `Makefile` | Unified microservices CLI: `make up`, `make up-all`, `make down`, `make logs`, `make test`, `make test-evals`, `make train-ml`, `make check-schemas`, `make verify-gate`, `make new-service name=pms`. |
+| `.github/workflows/ci.yml` | GitHub Actions CI running `pytest` across all 8 microservices/libraries, building all 6 Docker images, and running Trivy vulnerability scan on `ai-orchestrator`. |
+| `.github/workflows/eval.yml` | GitHub Actions Pre-ORIGIN gate training LightGBM+CQR models, booting the microservices Compose stack, and running `check-schemas.sh`, `verify_phase3_gate.py`, and `ml-pipelines/agent_evals`. |
 
 ---
 
@@ -361,5 +362,5 @@ cd ml-pipelines; uv run --extra dev pytest -v agent_evals; cd ..
 3. Run `cd ml-pipelines && uv run python -m training.train_and_register` (set `MLFLOW_TRACKING_URI=http://localhost:5000` when `--profile mlops` is running to log directly into MLflow + MinIO S3).
 4. Restart `aegis_ms_ml_inference` (`docker restart aegis_ms_ml_inference`) to hot-load the new `.joblib` artifacts from `/models`.
 
-### 7.6 Next Recommended Cleanup Task
-- Update `.github/workflows/ci.yml` and `.github/workflows/eval.yml` to run the new microservices `pytest` suites + `ml-pipelines/agent_evals/`, then safely archive or remove the legacy monolith folders (`erp_core/`, `aegis_ai/`, `ml/`, `mcp/`, `docker/`, and root `docker-compose.yml`).
+### 7.6 Repository Hygiene
+- Legacy monolith folders (`erp_core/`, `aegis_ai/`, `ml/`, `mcp/`, `docker/`, and root `docker-compose.yml`) have been retired and removed; `.github/workflows/ci.yml`, `.github/workflows/eval.yml`, and `Makefile` run exclusively on the microservices architecture.

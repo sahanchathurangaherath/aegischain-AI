@@ -1,8 +1,0 @@
-fastapi
-uvicorn[standard]
-pydantic
-pydantic-settings
-httpx
-python-dotenv
-python-multipart
-structlog
