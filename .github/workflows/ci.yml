@@ -8,7 +8,7 @@ on:
 
 jobs:
   common-and-erp-tests:
-    name: Shared Lib & ERP Microservices Tests
+    name: ERP Tests & Migration Check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,7 @@ jobs:
         run: uv run --extra dev pytest -v
 
   ai-and-ml-tests:
-    name: AI, MCP & ML Pipelines Tests
+    name: AI Unit Tests & Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

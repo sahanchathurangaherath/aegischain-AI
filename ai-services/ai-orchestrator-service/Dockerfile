@@ -7,6 +7,7 @@ COPY ai-services/ai-orchestrator-service/pyproject.toml ./
 RUN uv sync --no-dev
 
 FROM python:3.12-slim
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
