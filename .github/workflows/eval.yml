@@ -1,61 +1,57 @@
-name: System 2 Eval Gate
+name: Pre-ORIGIN Eval & Red-Team Gate
 
 on:
   pull_request:
     branches: [main, develop]
     paths:
-      - "aegis_ai/**"
+      - "services/**"
+      - "ai-services/**"
+      - "ml-pipelines/**"
+      - "infra/**"
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
-    inputs:
-      live_provider:
-        description: "Run live LLM evaluation against Gemini"
-        type: boolean
-        default: false
 
 jobs:
-  replay-eval-gate:
-    name: Deterministic Replay Eval Gate
+  live-eval-and-redteam-gate:
+    name: Schema Isolation, Readiness Gate & Red-Team Evals
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: aegis_ai
-    env:
-      DEBUG: "True"
-      LLM_PROVIDER: "replay"
-      ERP_API_URL: "http://localhost:8000/api"
-      ERP_API_TOKEN: "ci-eval-token"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
         with:
           python-version: "3.12"
-      - name: Sync dependencies
-        run: uv sync --all-extras
-      - name: Run System 2 replay eval gate
-        run: uv run python tests/evals/runner.py
 
-  live-gemini-eval:
-    name: Live Gemini Eval Suite
-    runs-on: ubuntu-latest
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live_provider == true)
-    defaults:
-      run:
-        working-directory: aegis_ai
-    env:
-      DEBUG: "True"
-      LLM_PROVIDER: "gemini"
-      LLM_MODEL: "gemini-2.5-flash"
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      ERP_API_URL: "http://localhost:8000/api"
-      ERP_API_TOKEN: "ci-eval-token"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-        with:
-          python-version: "3.12"
-      - name: Sync dependencies
-        run: uv sync --all-extras
-      - name: Run live Gemini evaluation suite
-        run: uv run python tests/evals/runner.py --live
+      - name: Prepare .env from .env.example
+        run: cp -n .env.example .env || true
+
+      - name: Train LightGBM + CQR Champion & Challenger Models
+        working-directory: ml-pipelines
+        run: uv run python -m training.train_and_register
+
+      - name: Boot AegisChain Microservices Stack
+        run: |
+          docker compose --env-file .env \
+            -f infra/compose/docker-compose.base.yml \
+            -f infra/compose/docker-compose.erp.yml \
+            -f infra/compose/docker-compose.ai.yml \
+            -f infra/compose/docker-compose.mlops.yml up -d --build
+
+      - name: Verify Postgres Schema & unit_fob_usd Column Isolation
+        run: bash infra/scripts/check-schemas.sh
+
+      - name: Run 7-Point Pre-ORIGIN Readiness Gate
+        run: python3 tools/checks/verify_phase3_gate.py
+
+      - name: Run Golden-Set & Prompt-Injection Red-Team Evals
+        working-directory: ml-pipelines
+        run: uv run --extra dev pytest -v agent_evals
+
+      - name: Tear Down Stack
+        if: always()
+        run: |
+          docker compose --env-file .env \
+            -f infra/compose/docker-compose.base.yml \
+            -f infra/compose/docker-compose.erp.yml \
+            -f infra/compose/docker-compose.ai.yml \
+            -f infra/compose/docker-compose.mlops.yml down -v
