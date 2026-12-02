@@ -1,0 +1,56 @@
+# =============================================================================
+# AegisChain — ML Inference & MLOps Compose (`--profile mlops`)
+# Starts: ml-inference (:8003, loads trained LightGBM+CQR Champion/Shadow models)
+#         + mlflow (:5000, backed by MinIO S3 artifact store under `--profile mlops`)
+# =============================================================================
+
+services:
+  ml-inference:
+    build:
+      context: ../..
+      dockerfile: ai-services/ml-inference-service/Dockerfile
+    container_name: aegis_ms_ml_inference
+    environment:
+      MODEL_ARTIFACTS_DIR: /models
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-aegis_minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change_me_minio_pass}
+    volumes:
+      - ../../ml-pipelines/artifacts:/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aegis_ms_network
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    container_name: aegis_ms_mlflow
+    profiles: ["mlops"]
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-aegis_minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change_me_minio_pass}
+      AWS_DEFAULT_REGION: us-east-1
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=sqlite:////mlflow/mlflow.db
+      - --default-artifact-root=s3://mlflow-artifacts/
+    ports:
+      - "5000:5000"
+    volumes:
+      - aegis_mlflow_data:/mlflow
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - aegis_ms_network
+
+volumes:
+  aegis_mlflow_data:

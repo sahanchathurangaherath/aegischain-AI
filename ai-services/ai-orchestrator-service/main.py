@@ -4,13 +4,15 @@ import json
 import os
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import psycopg
 from pydantic import BaseModel, Field
 
 from agents import run_supervisor
 from auth import AIPrincipal, require_ai_principal
+
+_ASK_REQUESTS_TOTAL = 0
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -38,6 +40,12 @@ class ApprovalDecisionRequest(BaseModel):
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "healthy", "service": "ai-orchestrator-service"}
+
+
+@app.get("/metrics")
+async def metrics() -> Response:
+    body = f"# TYPE aegis_ai_ask_requests_total counter\naegis_ai_ask_requests_total {_ASK_REQUESTS_TOTAL}\n"
+    return Response(content=body, media_type="text/plain")
 
 
 @app.get("/api/v1/ai/assessments")
@@ -80,10 +88,15 @@ async def list_assessments(
 @app.post("/api/v1/ai/ask")
 async def ask_assistant(
     req: AskRequest,
+    response: Response,
     principal: AIPrincipal = Depends(require_ai_principal),
     creds: HTTPAuthorizationCredentials = Depends(_raw_bearer),
     x_correlation_id: str | None = Header(default=None),
 ) -> dict[str, Any]:
+    global _ASK_REQUESTS_TOTAL
+    _ASK_REQUESTS_TOTAL += 1
+    if x_correlation_id:
+        response.headers["X-Correlation-ID"] = x_correlation_id
     """
     Permission-aware multi-agent supervisor endpoint:
     calls `mcp-gateway-service` + `ml-inference-service`, saves deliberations,

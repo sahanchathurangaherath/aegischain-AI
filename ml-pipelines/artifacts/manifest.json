@@ -1,0 +1,34 @@
+{
+  "cms_wastage:Production": {
+    "file": "cms_wastage_production.joblib",
+    "model_version": "lgbm-cqr-prod-v1",
+    "cqr_q_hat": 0.2309,
+    "empirical_coverage": 0.8083,
+    "pinball_loss_q50": 0.3254,
+    "mlflow_logged": false
+  },
+  "cms_wastage:Staging": {
+    "file": "cms_wastage_staging.joblib",
+    "model_version": "lgbm-cqr-shadow-v2",
+    "cqr_q_hat": 0.4501,
+    "empirical_coverage": 0.8333,
+    "pinball_loss_q50": 0.3236,
+    "mlflow_logged": false
+  },
+  "ems_turnaround:Production": {
+    "file": "ems_turnaround_production.joblib",
+    "model_version": "lgbm-cqr-prod-v1",
+    "cqr_q_hat": 0.2083,
+    "empirical_coverage": 0.8333,
+    "pinball_loss_q50": 0.2418,
+    "mlflow_logged": false
+  },
+  "ems_turnaround:Staging": {
+    "file": "ems_turnaround_staging.joblib",
+    "model_version": "lgbm-cqr-shadow-v2",
+    "cqr_q_hat": 0.2844,
+    "empirical_coverage": 0.8167,
+    "pinball_loss_q50": 0.2391,
+    "mlflow_logged": false
+  }
+}

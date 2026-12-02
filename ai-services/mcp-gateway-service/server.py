@@ -312,6 +312,18 @@ async def health() -> dict[str, str]:
     return {"status": "healthy", "service": "mcp-gateway-service"}
 
 
+@app.get("/metrics")
+async def metrics():
+    from starlette.responses import PlainTextResponse
+
+    snap = circuit_breaker.snapshot()
+    lines = ["# TYPE aegis_mcp_circuit_open gauge"]
+    for svc, st in snap.items():
+        val = 1 if st["state"] == "OPEN" else 0
+        lines.append(f'aegis_mcp_circuit_open{{service="{svc}"}} {val}')
+    return PlainTextResponse("\n".join(lines) + "\n")
+
+
 @app.get("/api/v1/mcp/circuit-status")
 async def circuit_status() -> dict[str, Any]:
     return {"circuits": circuit_breaker.snapshot()}
