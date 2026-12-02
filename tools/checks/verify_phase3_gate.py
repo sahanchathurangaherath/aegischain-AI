@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -137,7 +138,12 @@ def main() -> None:
         },
     )
     assert c_t == 200 and t["turnaround_days_q10"] <= t["turnaround_days_q50"] <= t["turnaround_days_q90"], f"Invalid quantiles: {t}"
-    c_s, s = http_json("GET", "/api/v1/ml/shadow-log")
+    c_s, s = 0, {}
+    for _ in range(10):
+        c_s, s = http_json("GET", "/api/v1/ml/shadow-log")
+        if c_s == 200 and s.get("count", 0) >= 2:
+            break
+        time.sleep(0.2)
     assert c_s == 200 and s.get("count", 0) >= 2, f"Shadow log empty: {s}"
     print(f"[PASS] 7. ML Inference Quantiles & Shadow Challenger ({s['count']} shadow entries logged)")
 
