@@ -1,0 +1,17 @@
+.git
+.github
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.pyc
+**/*.pyo
+**/*.parquet
+**/.coverage
+**/htmlcov
+.env
+docs
+erp_core
+aegis_ai
+ml

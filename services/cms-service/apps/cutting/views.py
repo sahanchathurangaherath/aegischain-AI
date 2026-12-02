@@ -13,15 +13,31 @@ from rest_framework.views import APIView
 from aegis_common.auth import AegisPrincipal
 from aegis_common.rbac import rls_scope
 from apps.cutting.events import emit_cms_event
-from apps.cutting.models import CutBundle, CutOrder, FabricRoll, LayQCInspection, OrderBookCMSView
+from apps.cutting.models import (
+    CutBundle,
+    CutOrder,
+    CutPanelQC,
+    FabricRoll,
+    LayQCInspection,
+    Marker,
+    OrderBookCMSView,
+    RecutRequest,
+    RollInspection,
+    RollLedger,
+)
 from apps.cutting.rsms import generate_rsms_scenarios
 from apps.cutting.serializers import (
     AtomicRollReserveSerializer,
     CutBundleSerializer,
     CutOrderSerializer,
+    CutPanelQCSerializer,
     FabricRollSerializer,
     LayQCInspectionSerializer,
+    MarkerSerializer,
     OrderBookCMSSerializer,
+    RecutRequestSerializer,
+    RollInspectionSerializer,
+    RollLedgerSerializer,
     RSMSRecommendRequestSerializer,
 )
 
@@ -72,7 +88,22 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer: FabricRollSerializer) -> None:
         p: AegisPrincipal = self.request.user
-        serializer.save(tenant_id=p.tenant_id, branch_id=p.active_branch_id, created_by=p.user_id)
+        roll: FabricRoll = serializer.save(
+            tenant_id=p.tenant_id,
+            branch_id=p.active_branch_id,
+            created_by=p.user_id,
+        )
+        RollLedger.objects.create(
+            tenant_id=p.tenant_id,
+            branch_id=p.active_branch_id,
+            created_by=p.user_id,
+            roll=roll,
+            entry_type=RollLedger.EntryType.RECEIPT,
+            delta_length_m=roll.available_length_m,
+            balance_after_m=roll.available_length_m,
+            reference_no=roll.roll_code,
+            notes="Initial fabric roll receipt",
+        )
 
     @extend_schema(request=AtomicRollReserveSerializer)
     @action(detail=False, methods=["post"], url_path="reserve-atomic")
@@ -80,7 +111,8 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
         """
         Deadlock-free atomic roll reservation:
         locks requested rolls in sorted UUID order (`select_for_update().order_by("id")`),
-        blocks negative balances with 422, and emits `cms.roll.shortage.v1` if stock drops < 50m.
+        blocks negative balances with 422, appends immutable RollLedger ISSUE rows,
+        and emits `cms.roll.shortage.v1` if stock drops < 50m.
         """
 
         def _reserve() -> Response:
@@ -119,10 +151,27 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
                     break
                 take = min(r.available_length_m, remaining_to_issue)
                 r.available_length_m = (r.available_length_m - take).quantize(Decimal("0.01"))
-                r.status = FabricRoll.Status.DEPLETED if r.available_length_m == Decimal("0.00") else FabricRoll.Status.AVAILABLE
+                r.status = (
+                    FabricRoll.Status.DEPLETED
+                    if r.available_length_m == Decimal("0.00")
+                    else FabricRoll.Status.AVAILABLE
+                )
                 r.version += 1
                 r.updated_by = p.user_id
                 r.save(update_fields=["available_length_m", "status", "version", "updated_by", "updated_at"])
+
+                RollLedger.objects.create(
+                    tenant_id=p.tenant_id,
+                    branch_id=p.active_branch_id,
+                    created_by=p.user_id,
+                    roll=r,
+                    entry_type=RollLedger.EntryType.ISSUE,
+                    delta_length_m=(-take).quantize(Decimal("0.01")),
+                    balance_after_m=r.available_length_m,
+                    reference_no=data["cut_order_no"],
+                    notes=f"Atomic issue to {data['cut_order_no']}",
+                )
+
                 remaining_to_issue -= take
                 affected_fabrics.add(r.fabric_code)
                 updated_rolls.append(
@@ -135,7 +184,6 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
                     }
                 )
 
-            # Check fabric shortage threshold (< 50m remaining across tenant)
             for fab in affected_fabrics:
                 agg = FabricRoll.objects.filter(
                     fabric_code=fab, status=FabricRoll.Status.AVAILABLE
@@ -157,6 +205,61 @@ class FabricRollViewSet(RLSMixin, viewsets.ModelViewSet):
             return Response({"cut_order_no": data["cut_order_no"], "issued_rolls": updated_rolls})
 
         return self._run_scoped(request, _reserve)
+
+
+class RollInspectionViewSet(RLSMixin, viewsets.ModelViewSet):
+    serializer_class = RollInspectionSerializer
+    module_code = "cms"
+    action_permissions = {
+        "list": "cms.roll.view",
+        "retrieve": "cms.roll.view",
+        "create": "cms.roll.reserve",
+    }
+    queryset = RollInspection.objects.select_related("roll")
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(RollInspectionViewSet, self).list(request, *args, **kwargs))
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(RollInspectionViewSet, self).create(request, *args, **kwargs))
+
+    def perform_create(self, serializer: RollInspectionSerializer) -> None:
+        p: AegisPrincipal = self.request.user
+        serializer.save(tenant_id=p.tenant_id, branch_id=p.active_branch_id, created_by=p.user_id)
+
+
+class RollLedgerViewSet(RLSMixin, viewsets.ReadOnlyModelViewSet):
+    serializer_class = RollLedgerSerializer
+    module_code = "cms"
+    required_permission = "cms.roll.view"
+    queryset = RollLedger.objects.select_related("roll")
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(RollLedgerViewSet, self).list(request, *args, **kwargs))
+
+    def retrieve(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(RollLedgerViewSet, self).retrieve(request, *args, **kwargs))
+
+
+class MarkerViewSet(RLSMixin, viewsets.ModelViewSet):
+    serializer_class = MarkerSerializer
+    module_code = "cms"
+    action_permissions = {
+        "list": "cms.cut_order.view",
+        "retrieve": "cms.cut_order.view",
+        "create": "cms.cut_order.create",
+    }
+    queryset = Marker.objects.all()
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(MarkerViewSet, self).list(request, *args, **kwargs))
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(MarkerViewSet, self).create(request, *args, **kwargs))
+
+    def perform_create(self, serializer: MarkerSerializer) -> None:
+        p: AegisPrincipal = self.request.user
+        serializer.save(tenant_id=p.tenant_id, branch_id=p.active_branch_id, created_by=p.user_id)
 
 
 class RSMSRecommendView(RLSMixin, APIView):
@@ -198,7 +301,7 @@ class CutOrderViewSet(RLSMixin, viewsets.ModelViewSet):
         "create": "cms.cut_order.create",
         "approve": "cms.cut_order.approve",
     }
-    queryset = CutOrder.objects.all()
+    queryset = CutOrder.objects.select_related("marker")
 
     def list(self, request: Request, *args, **kwargs) -> Response:
         return self._run_scoped(request, lambda: super(CutOrderViewSet, self).list(request, *args, **kwargs))
@@ -264,6 +367,56 @@ class LayQCInspectionViewSet(RLSMixin, viewsets.ModelViewSet):
                     "notes": qc.notes,
                 },
             )
+
+
+class CutPanelQCViewSet(RLSMixin, viewsets.ModelViewSet):
+    serializer_class = CutPanelQCSerializer
+    module_code = "cms"
+    required_permission = "cms.qc.view"
+    queryset = CutPanelQC.objects.select_related("cut_order", "bundle")
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(CutPanelQCViewSet, self).list(request, *args, **kwargs))
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(CutPanelQCViewSet, self).create(request, *args, **kwargs))
+
+    def perform_create(self, serializer: CutPanelQCSerializer) -> None:
+        p: AegisPrincipal = self.request.user
+        qc: CutPanelQC = serializer.save(tenant_id=p.tenant_id, branch_id=p.active_branch_id, created_by=p.user_id)
+        if qc.result == CutPanelQC.Result.FAILED and qc.defect_panels > 0:
+            RecutRequest.objects.create(
+                tenant_id=p.tenant_id,
+                branch_id=p.active_branch_id,
+                created_by=p.user_id,
+                cut_order=qc.cut_order,
+                panel_qc=qc,
+                size_code=qc.size_code,
+                qty_to_recut=qc.defect_panels,
+                reason=qc.defect_reason or "Panel QC failure",
+            )
+
+
+class RecutRequestViewSet(RLSMixin, viewsets.ModelViewSet):
+    serializer_class = RecutRequestSerializer
+    module_code = "cms"
+    action_permissions = {
+        "list": "cms.qc.view",
+        "retrieve": "cms.qc.view",
+        "create": "cms.cut_order.create",
+        "partial_update": "cms.cut_order.create",
+    }
+    queryset = RecutRequest.objects.select_related("cut_order", "panel_qc")
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(RecutRequestViewSet, self).list(request, *args, **kwargs))
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        return self._run_scoped(request, lambda: super(RecutRequestViewSet, self).create(request, *args, **kwargs))
+
+    def perform_create(self, serializer: RecutRequestSerializer) -> None:
+        p: AegisPrincipal = self.request.user
+        serializer.save(tenant_id=p.tenant_id, branch_id=p.active_branch_id, created_by=p.user_id)
 
 
 class CutBundleViewSet(RLSMixin, viewsets.ModelViewSet):

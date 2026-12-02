@@ -6,7 +6,18 @@
 DO $$
 DECLARE tbl TEXT;
 BEGIN
-    FOREACH tbl IN ARRAY ARRAY['fabric_rolls', 'cut_orders', 'lay_qc_inspections', 'cut_bundles', 'outbox_events'] LOOP
+    FOREACH tbl IN ARRAY ARRAY[
+        'fabric_rolls',
+        'roll_inspections',
+        'roll_ledger',
+        'markers',
+        'cut_orders',
+        'lay_qc_inspections',
+        'cut_panel_qc',
+        'recut_requests',
+        'cut_bundles',
+        'outbox_events'
+    ] LOOP
         EXECUTE format('ALTER TABLE cms.%I ENABLE ROW LEVEL SECURITY', tbl);
         EXECUTE format('ALTER TABLE cms.%I FORCE ROW LEVEL SECURITY', tbl);
         EXECUTE format('DROP POLICY IF EXISTS tenant_iso_%I ON cms.%I', tbl, tbl);

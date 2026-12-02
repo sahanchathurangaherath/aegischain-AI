@@ -7,16 +7,26 @@ from apps.cutting.views import (
     CMSOrderBookViewSet,
     CutBundleViewSet,
     CutOrderViewSet,
+    CutPanelQCViewSet,
     FabricRollViewSet,
     LayQCInspectionViewSet,
+    MarkerViewSet,
+    RecutRequestViewSet,
+    RollInspectionViewSet,
+    RollLedgerViewSet,
     RSMSRecommendView,
 )
 
 router = DefaultRouter()
 router.register("order-book", CMSOrderBookViewSet, basename="cms-order-book")
 router.register("rolls", FabricRollViewSet, basename="cms-roll")
+router.register("roll-inspections", RollInspectionViewSet, basename="cms-roll-inspection")
+router.register("roll-ledger", RollLedgerViewSet, basename="cms-roll-ledger")
+router.register("markers", MarkerViewSet, basename="cms-marker")
 router.register("cut-orders", CutOrderViewSet, basename="cms-cut-order")
 router.register("lay-qc", LayQCInspectionViewSet, basename="cms-lay-qc")
+router.register("panel-qc", CutPanelQCViewSet, basename="cms-panel-qc")
+router.register("recuts", RecutRequestViewSet, basename="cms-recut")
 router.register("bundles", CutBundleViewSet, basename="cms-bundle")
 
 urlpatterns = [

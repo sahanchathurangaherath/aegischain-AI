@@ -5,6 +5,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
+
+from agents import extract_sales_order, run_rsms_advisor_agent
 from auth import AIPrincipal, require_ai_principal
 from main import app
 
@@ -63,6 +65,8 @@ def test_ask_returns_degraded_payload_cleanly() -> None:
         tenant_id=None,
     )
     mock_result: dict[str, Any] = {
+        "target_sales_order": "SO-2026-221",
+        "agents_invoked": ["CuttingRiskAgent", "RSMSAdvisorAgent", "EMSVendorRiskAgent", "AegisSupervisor"],
         "risk_level": "high",
         "tools_used": ["core_get_order_book", "cms_get_lay_qc"],
         "citations": ["core:order_book (1 orders)"],
@@ -70,21 +74,35 @@ def test_ask_returns_degraded_payload_cleanly() -> None:
         "proposed_action": None,
         "degraded": True,
         "degraded_services": ["ems"],
+        "model_used": "aegis-supervisor-deterministic-v2",
         "conclusion": "Partial synthesis with ems degraded.",
     }
     try:
         with patch("main.run_supervisor", new=AsyncMock(return_value=mock_result)):
             resp = asyncio.run(
-                _post_ask(
-                    headers={
-                        "Authorization": "Bearer fake-token",
-                        "X-Correlation-ID": "corr-unit-1",
-                    }
-                )
+                _post_ask(headers={"Authorization": "Bearer fake-token", "X-Correlation-ID": "corr-unit-1"})
             )
         assert resp.status_code == 200
         body = resp.json()
         assert body["degraded"] is True
         assert body["degraded_services"] == ["ems"]
+        assert "RSMSAdvisorAgent" in body["agents_invoked"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_extract_sales_order_and_rsms_advisor() -> None:
+    assert extract_sales_order("Why is so-2026-221 delayed?") == "SO-2026-221"
+    assert extract_sales_order("Show general cutting status") is None
+
+    out = run_rsms_advisor_agent(
+        {
+            "cms_get_rolls": {"ok": True, "data": [{"roll_code": "R1", "available_length_m": "18.50"}]},
+            "cms_get_rsms_scenarios": {
+                "ok": True,
+                "data": {"scenarios": [{"scenario_name": "min_end_bit", "roll_count": 2, "expected_end_bit_m": "3.20"}]},
+            },
+        }
+    )
+    assert any("RSMSAdvisorAgent" in f and "min_end_bit" in f for f in out["findings"])
+    assert any("cms:rsms" in c for c in out["citations"])

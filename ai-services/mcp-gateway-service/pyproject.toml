@@ -1,6 +1,6 @@
 [project]
 name = "mcp-gateway-service"
-version = "0.1.0"
+version = "0.2.0"
 description = "AegisChain Permission-Aware ERP Tool Gateway for AI Agents"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,3 +10,12 @@ dependencies = [
     "pyjwt[crypto]>=2.9",
     "structlog>=24.1",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

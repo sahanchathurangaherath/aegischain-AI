@@ -58,4 +58,9 @@
 		import preserve_or_mint_correlation_id
 		reverse_proxy ml-inference:8003
 	}
+
+	handle /api/v1/mcp/* {
+		import preserve_or_mint_correlation_id
+		reverse_proxy mcp-gateway:8004
+	}
 }

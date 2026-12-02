@@ -43,7 +43,7 @@ services:
     environment:
       DEBUG: "True"
       SECRET_KEY: ${SECRET_KEY:-dev-only-core-secret-key}
-      ALLOWED_HOSTS: "localhost,127.0.0.1,platform-core"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,caddy,platform-core"
       DB_SCHEMA: core
       DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
       DB_USER: ${CORE_DB_USER:-core_usr}
@@ -108,7 +108,7 @@ services:
     environment:
       DEBUG: "True"
       SECRET_KEY: ${SECRET_KEY:-dev-only-cms-secret-key}
-      ALLOWED_HOSTS: "localhost,127.0.0.1,cms-service"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,caddy,cms-service"
       DB_SCHEMA: cms
       DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
       DB_USER: ${CMS_DB_USER:-cms_usr}
@@ -171,7 +171,7 @@ services:
     environment:
       DEBUG: "True"
       SECRET_KEY: ${SECRET_KEY:-dev-only-ems-secret-key}
-      ALLOWED_HOSTS: "localhost,127.0.0.1,ems-service"
+      ALLOWED_HOSTS: "localhost,127.0.0.1,caddy,ems-service"
       DB_SCHEMA: ems
       DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
       DB_USER: ${EMS_DB_USER:-ems_usr}
@@ -181,11 +181,17 @@ services:
       JWT_JWKS_URL: ${JWT_JWKS_URL:-http://platform-core:8000/api/v1/core/.well-known/jwks.json}
       JWT_ISSUER: ${JWT_ISSUER:-aegischain-core}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL:-http://localhost:9000}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-aegis_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me_minio_pass}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
     depends_on:
       ems-migrate:
         condition: service_completed_successfully
       pgbouncer:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       platform-core:
         condition: service_healthy

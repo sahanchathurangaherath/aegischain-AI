@@ -3,10 +3,14 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.embellishment.models import (
+    EmbTemplate,
     EMSDevelopment,
     EMSMobileScan,
+    EMSQualityInspection,
     EMSVendor,
     OrderBookEMSView,
+    ReceiveGRN,
+    SendingPlan,
     SupplierWIPBundle,
 )
 
@@ -43,6 +47,21 @@ class EMSVendorSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
 
+class EmbTemplateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EmbTemplate
+        fields = [
+            "id",
+            "template_code",
+            "name",
+            "technique",
+            "standard_lead_days",
+            "spec_payload",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
 class EMSDevelopmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = EMSDevelopment
@@ -52,12 +71,31 @@ class EMSDevelopmentSerializer(serializers.ModelSerializer):
             "order_book_id",
             "sales_order_no",
             "style_code",
+            "template",
             "technique",
             "artwork_s3_key",
             "status",
             "created_at",
         ]
         read_only_fields = ["id", "status", "created_at"]
+
+
+class SendingPlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SendingPlan
+        fields = [
+            "id",
+            "plan_code",
+            "sales_order_no",
+            "vendor",
+            "technique",
+            "allocated_qty",
+            "target_send_date",
+            "expected_return_date",
+            "status",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
 
 
 class SupplierWIPBundleSerializer(serializers.ModelSerializer):
@@ -72,6 +110,7 @@ class SupplierWIPBundleSerializer(serializers.ModelSerializer):
             "size_code",
             "quantity",
             "vendor",
+            "expected_return_date",
             "status",
             "created_at",
         ]
@@ -88,6 +127,41 @@ class EMSMobileScanSerializer(serializers.ModelSerializer):
             "scan_type",
             "qty_scanned",
             "defect_qty",
+            "notes",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
+class ReceiveGRNSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReceiveGRN
+        fields = [
+            "id",
+            "grn_no",
+            "bundle",
+            "vendor",
+            "qty_sent",
+            "qty_received",
+            "qty_shortage",
+            "reconciled",
+            "notes",
+            "created_at",
+        ]
+        read_only_fields = ["id", "qty_shortage", "reconciled", "created_at"]
+
+
+class EMSQualityInspectionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EMSQualityInspection
+        fields = [
+            "id",
+            "bundle",
+            "grn",
+            "inspected_qty",
+            "defect_qty",
+            "defect_type",
+            "result",
             "notes",
             "created_at",
         ]
