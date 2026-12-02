@@ -17,6 +17,7 @@ services:
     volumes:
       - aegis_pg_data:/var/lib/postgresql/data
       - ../postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+      - ../postgres/03-ai-schema-tables.sql:/docker-entrypoint-initdb.d/02-ai-schema-tables.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${AEGIS_DB_ADMIN_USER:-aegis_admin} -d ${AEGIS_DB_NAME:-aegis_db}"]
       interval: 5s

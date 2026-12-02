@@ -1,36 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== Verifying AegisChain PostgreSQL Schema Isolation ==="
+echo "=== Verifying AegisChain ORIGIN Schema & Column Isolation ==="
 
-# 1. Verify extensions exist
 docker exec aegis_ms_postgres psql -U aegis_admin -d aegis_db -tAc \
   "SELECT extname FROM pg_extension WHERE extname IN ('vector', 'pg_trgm', 'pgcrypto') ORDER BY 1;"
 
-# 2. Verify all 7 schemas exist
 docker exec aegis_ms_postgres psql -U aegis_admin -d aegis_db -tAc \
-  "SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('core','inventory','procurement','sales','cms','ems','ai') ORDER BY 1;"
+  "SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('core','cms','ems','ai') ORDER BY 1;"
 
-# 3. Verify inventory_usr CANNOT create tables in core or access procurement
-if docker exec aegis_ms_postgres psql -U inventory_usr -d aegis_db -c "CREATE TABLE core.hack(id int);" 2>/dev/null; then
-  echo "FAIL: inventory_usr was able to write to core!"
+if docker exec aegis_ms_postgres psql -U cms_usr -d aegis_db -c "CREATE TABLE core.hack(id int);" 2>/dev/null; then
+  echo "FAIL: cms_usr was able to write to core!"
   exit 1
 else
-  echo "PASS: inventory_usr blocked from writing to core"
+  echo "PASS: cms_usr blocked from writing to core"
 fi
 
-if docker exec aegis_ms_postgres psql -U inventory_usr -d aegis_db -c "CREATE TABLE procurement.hack(id int);" 2>/dev/null; then
-  echo "FAIL: inventory_usr was able to write to procurement!"
+if docker exec aegis_ms_postgres psql -U cms_usr -d aegis_db -c "SELECT 1 FROM ems.ems_vendors LIMIT 1;" 2>/dev/null; then
+  echo "FAIL: cms_usr was able to read ems!"
   exit 1
 else
-  echo "PASS: inventory_usr blocked from writing to procurement"
+  echo "PASS: cms_usr blocked from accessing ems schema"
 fi
 
-if docker exec aegis_ms_postgres psql -U ai_usr -d aegis_db -c "CREATE TABLE core.ai_hack(id int);" 2>/dev/null; then
-  echo "FAIL: ai_usr was able to write to core!"
+FOB_LEAK=$(docker exec aegis_ms_postgres psql -U aegis_admin -d aegis_db -tAc \
+  "SELECT has_column_privilege('cms_usr', 'core.order_book_entries', 'unit_fob_usd', 'SELECT');" | tr -d '\r')
+if [ "$FOB_LEAK" = "t" ]; then
+  echo "FAIL: cms_usr can still read core.order_book_entries.unit_fob_usd!"
   exit 1
 else
-  echo "PASS: ai_usr blocked from writing to core"
+  echo "PASS: cms_usr strictly blocked from reading commercial unit_fob_usd"
 fi
 
-echo "=== All Schema Isolation Checks PASSED ==="
+echo "=== All Schema & Column Isolation Checks PASSED ==="

@@ -92,30 +92,6 @@
       "vhost": "/",
       "destination": "ai.events.q",
       "destination_type": "queue",
-      "routing_key": "inventory.#",
-      "arguments": {}
-    },
-    {
-      "source": "aegis.events",
-      "vhost": "/",
-      "destination": "ai.events.q",
-      "destination_type": "queue",
-      "routing_key": "procurement.#",
-      "arguments": {}
-    },
-    {
-      "source": "aegis.events",
-      "vhost": "/",
-      "destination": "ai.events.q",
-      "destination_type": "queue",
-      "routing_key": "sales.#",
-      "arguments": {}
-    },
-    {
-      "source": "aegis.events",
-      "vhost": "/",
-      "destination": "ai.events.q",
-      "destination_type": "queue",
       "routing_key": "cms.#",
       "arguments": {}
     },

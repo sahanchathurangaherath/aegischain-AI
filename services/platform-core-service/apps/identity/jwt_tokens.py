@@ -1,18 +1,22 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import json
+import os
+import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-import jwt
 
 if TYPE_CHECKING:
     from apps.identity.models import CoreUser
 
-KEY_DIR = Path("/tmp/aegis_jwt_keys")
+KEY_DIR = Path(
+    os.getenv("JWT_KEY_DIR", str(Path(tempfile.gettempdir()) / "aegis_jwt_keys"))
+)
 PRIV_PATH = KEY_DIR / "private.pem"
 PUB_PATH = KEY_DIR / "public.pem"
 KEY_ID = "aegis-core-rs256-v1"
@@ -28,10 +32,14 @@ def ensure_keypair() -> tuple[str, str]:
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=serialization.NoEncryption(),
         ).decode("utf-8")
-        pub_pem = private_key.public_key().public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        ).decode("utf-8")
+        pub_pem = (
+            private_key.public_key()
+            .public_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+            .decode("utf-8")
+        )
         PRIV_PATH.write_text(priv_pem, encoding="utf-8")
         PUB_PATH.write_text(pub_pem, encoding="utf-8")
     return PRIV_PATH.read_text(encoding="utf-8"), PUB_PATH.read_text(encoding="utf-8")
@@ -87,7 +95,9 @@ def mint_access_token(
                 "core",
                 *[
                     e.module_code
-                    for e in TenantEntitlement.objects.filter(company_id=user.company_id)
+                    for e in TenantEntitlement.objects.filter(
+                        company_id=user.company_id
+                    )
                     if e.is_usable
                 ],
             }
@@ -97,13 +107,16 @@ def mint_access_token(
     perms: set[str] = set()
     if active:
         for a in assignments:
-            if a.branch_id == active.branch_id and a.department_id == active.department_id:
+            if (
+                a.branch_id == active.branch_id
+                and a.department_id == active.department_id
+            ):
                 roles.add(a.role.code)
                 for p in a.role.permissions.all():
                     if p.module_code in entitled_modules or user.is_super_admin:
                         perms.add(p.code)
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     claims: dict[str, Any] = {
         "sub": str(user.id),
         "email": user.email,
@@ -111,7 +124,9 @@ def mint_access_token(
         "tenant_id": str(user.company_id) if user.company_id else None,
         "active_branch_id": str(active.branch_id) if active else None,
         "active_department": (
-            {"id": str(active.department_id), "code": active.department.code} if active else None
+            {"id": str(active.department_id), "code": active.department.code}
+            if active
+            else None
         ),
         "entitled_modules": entitled_modules,
         "roles": sorted(roles),

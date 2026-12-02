@@ -1,7 +1,9 @@
 -- =============================================================================
 -- Step 1.5: AI Schema Tables (`ai.*`) with Fail-Closed FORCE ROW LEVEL SECURITY
--- Run as `ai_migrator` directly against PostgreSQL (port 5432)
+-- Safe in both `/docker-entrypoint-initdb.d/` (as aegis_admin) and manual runs
 -- =============================================================================
+
+SET ROLE ai_migrator;
 
 CREATE TABLE IF NOT EXISTS ai.processed_events (
     event_id UUID PRIMARY KEY,
@@ -57,7 +59,6 @@ CREATE TABLE IF NOT EXISTS ai.doc_chunks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Enable fail-closed FORCE ROW LEVEL SECURITY on all tenant-owned AI tables
 DO $$
 DECLARE tbl TEXT;
 BEGIN
@@ -71,3 +72,5 @@ BEGIN
         );
     END LOOP;
 END $$;
+
+RESET ROLE;

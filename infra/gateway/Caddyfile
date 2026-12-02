@@ -1,7 +1,12 @@
 # =============================================================================
 # AegisChain Local API Gateway (Caddy 2)
-# Single entry point on http://localhost for Unified Swagger Hub + all services
+# Single entry point on http://localhost for Unified Swagger Hub + ORIGIN services
 # =============================================================================
+
+(preserve_or_mint_correlation_id) {
+	@missing_corr not header_regexp X-Correlation-ID .+
+	request_header @missing_corr X-Correlation-ID {http.request.uuid}
+}
 
 :80 {
 	# Gateway health check
@@ -29,51 +34,28 @@
 
 	# ERP Microservices (Django 5 + DRF)
 	handle /api/v1/core/* {
-		reverse_proxy platform-core:8000 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
-	}
-
-	handle /api/v1/inventory/* {
-		reverse_proxy inventory-service:8000 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
-	}
-
-	handle /api/v1/procurement/* {
-		reverse_proxy procurement-service:8000 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
-	}
-
-	handle /api/v1/sales/* {
-		reverse_proxy sales-service:8000 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
+		import preserve_or_mint_correlation_id
+		reverse_proxy platform-core:8000
 	}
 
 	handle /api/v1/cms/* {
-		reverse_proxy cms-service:8000 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
+		import preserve_or_mint_correlation_id
+		reverse_proxy cms-service:8000
 	}
 
 	handle /api/v1/ems/* {
-		reverse_proxy ems-service:8000 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
+		import preserve_or_mint_correlation_id
+		reverse_proxy ems-service:8000
 	}
 
 	# AI & ML Microservices (FastAPI)
 	handle /api/v1/ai/* {
-		reverse_proxy ai-orchestrator:8001 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
+		import preserve_or_mint_correlation_id
+		reverse_proxy ai-orchestrator:8001
 	}
 
 	handle /api/v1/ml/* {
-		reverse_proxy ml-inference:8003 {
-			header_up X-Correlation-ID {http.request.uuid}
-		}
+		import preserve_or_mint_correlation_id
+		reverse_proxy ml-inference:8003
 	}
 }

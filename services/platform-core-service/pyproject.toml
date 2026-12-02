@@ -9,7 +9,7 @@ dependencies = [
     "drf-spectacular>=0.27",
     "psycopg[binary]>=3.2",
     "gunicorn>=22.0",
-    "aegis-py-common @ file:///libs/aegis-py-common",
+    "aegis-py-common",
 ]
 
 [project.optional-dependencies]
@@ -18,3 +18,11 @@ dev = [
     "pytest-django>=4.8",
     "ruff>=0.6",
 ]
+
+[tool.uv.sources]
+aegis-py-common = { path = "../../libs/aegis-py-common", editable = true }
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.test_settings"
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,12 +1,40 @@
 # =============================================================================
 # AegisChain — ERP Microservices Compose (WSL2 Docker Engine)
-# Attaches to `aegis_ms_network` created by docker-compose.base.yml
-#
-# Run from WSL2 Ubuntu:
-#   docker compose --env-file .env -f infra/compose/docker-compose.base.yml -f infra/compose/docker-compose.erp.yml up -d --build
+# Zero-touch DB bootstrap: one-shot `*-migrate` jobs run DDL + RLS SQL as
+# `*_migrator`, while long-running services run strictly as `*_usr` via PgBouncer.
 # =============================================================================
 
 services:
+  core-migrate:
+    build:
+      context: ../..
+      dockerfile: services/platform-core-service/Dockerfile
+    container_name: aegis_ms_core_migrate
+    restart: "no"
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-core-secret-key}
+      DB_SCHEMA: core
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${CORE_MIGRATOR_USER:-core_migrator}
+      DB_PASSWORD: ${CORE_MIGRATOR_PASSWORD:-core_migrator_dev_pass}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      RLS_SQL_FILE: /sql/02-order-book-rls-views.sql
+      AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-true}
+    volumes:
+      - ../postgres:/sql:ro
+      - aegis_jwt_keys:/tmp/aegis_jwt_keys
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python -c 'import os, pathlib, psycopg; conn = psycopg.connect(host=os.environ[\"DB_HOST\"], port=os.environ[\"DB_PORT\"], dbname=os.environ[\"DB_NAME\"], user=os.environ[\"DB_USER\"], password=os.environ[\"DB_PASSWORD\"], autocommit=True); conn.execute(pathlib.Path(os.environ[\"RLS_SQL_FILE\"]).read_text(), prepare=False); conn.close()' &&
+             if [ \"$$AUTO_SEED_DEMO\" = \"true\" ]; then python manage.py seed_rbac; fi"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - aegis_ms_network
+
   platform-core:
     build:
       context: ../..
@@ -29,6 +57,8 @@ services:
     volumes:
       - aegis_jwt_keys:/tmp/aegis_jwt_keys
     depends_on:
+      core-migrate:
+        condition: service_completed_successfully
       pgbouncer:
         condition: service_healthy
       redis:
@@ -40,6 +70,33 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - aegis_ms_network
+
+  cms-migrate:
+    build:
+      context: ../..
+      dockerfile: services/cms-service/Dockerfile
+    container_name: aegis_ms_cms_migrate
+    restart: "no"
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-cms-secret-key}
+      DB_SCHEMA: cms
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${CMS_MIGRATOR_USER:-cms_migrator}
+      DB_PASSWORD: ${CMS_MIGRATOR_PASSWORD:-cms_migrator_dev_pass}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      RLS_SQL_FILE: /sql/04-cms-rls.sql
+    volumes:
+      - ../postgres:/sql:ro
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python -c 'import os, pathlib, psycopg; conn = psycopg.connect(host=os.environ[\"DB_HOST\"], port=os.environ[\"DB_PORT\"], dbname=os.environ[\"DB_NAME\"], user=os.environ[\"DB_USER\"], password=os.environ[\"DB_PASSWORD\"], autocommit=True); conn.execute(pathlib.Path(os.environ[\"RLS_SQL_FILE\"]).read_text(), prepare=False); conn.close()'"
+    depends_on:
+      core-migrate:
+        condition: service_completed_successfully
     networks:
       - aegis_ms_network
 
@@ -63,6 +120,8 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
     depends_on:
+      cms-migrate:
+        condition: service_completed_successfully
       pgbouncer:
         condition: service_healthy
       platform-core:
@@ -74,6 +133,33 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - aegis_ms_network
+
+  ems-migrate:
+    build:
+      context: ../..
+      dockerfile: services/ems-service/Dockerfile
+    container_name: aegis_ms_ems_migrate
+    restart: "no"
+    environment:
+      DEBUG: "True"
+      SECRET_KEY: ${SECRET_KEY:-dev-only-ems-secret-key}
+      DB_SCHEMA: ems
+      DB_NAME: ${AEGIS_DB_NAME:-aegis_db}
+      DB_USER: ${EMS_MIGRATOR_USER:-ems_migrator}
+      DB_PASSWORD: ${EMS_MIGRATOR_PASSWORD:-ems_migrator_dev_pass}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      RLS_SQL_FILE: /sql/05-ems-rls.sql
+    volumes:
+      - ../postgres:/sql:ro
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python -c 'import os, pathlib, psycopg; conn = psycopg.connect(host=os.environ[\"DB_HOST\"], port=os.environ[\"DB_PORT\"], dbname=os.environ[\"DB_NAME\"], user=os.environ[\"DB_USER\"], password=os.environ[\"DB_PASSWORD\"], autocommit=True); conn.execute(pathlib.Path(os.environ[\"RLS_SQL_FILE\"]).read_text(), prepare=False); conn.close()'"
+    depends_on:
+      core-migrate:
+        condition: service_completed_successfully
     networks:
       - aegis_ms_network
 
@@ -97,6 +183,8 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-aegischain-services}
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
     depends_on:
+      ems-migrate:
+        condition: service_completed_successfully
       pgbouncer:
         condition: service_healthy
       platform-core:
@@ -128,6 +216,8 @@ services:
       DB_PORT: "6432"
       RABBITMQ_URL: ${RABBITMQ_URL:-amqp://aegis_mq:change_me_rabbitmq_pass@rabbitmq:5672/}
     depends_on:
+      ems-migrate:
+        condition: service_completed_successfully
       pgbouncer:
         condition: service_healthy
       rabbitmq:
