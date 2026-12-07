@@ -143,7 +143,7 @@ def test_marker_cut_order_optimistic_lock_panel_qc_recut_and_bundle_qr(auth_clie
 
 
 def test_rsms_v1_recommends_ranked_scenarios(auth_client) -> None:
-    auth_client.post(
+    r1 = auth_client.post(
         "/api/v1/cms/rolls/",
         {
             "roll_code": "ROLL-R1",
@@ -154,7 +154,7 @@ def test_rsms_v1_recommends_ranked_scenarios(auth_client) -> None:
         },
         format="json",
     )
-    auth_client.post(
+    r2 = auth_client.post(
         "/api/v1/cms/rolls/",
         {
             "roll_code": "ROLL-R2",
@@ -165,6 +165,14 @@ def test_rsms_v1_recommends_ranked_scenarios(auth_client) -> None:
         },
         format="json",
     )
+    for roll_id in (r1.json()["id"], r2.json()["id"]):
+        insp = auth_client.post(
+            "/api/v1/cms/roll-inspections/",
+            {"roll": roll_id, "actual_width_mm": 1500, "defect_points": 0, "result": "PASSED"},
+            format="json",
+        )
+        assert insp.status_code == 201
+
     resp = auth_client.post(
         "/api/v1/cms/rsms/recommend/",
         {"fabric_code": "FAB-RSMS", "required_length_m": "40.00", "min_width_mm": 1450, "shade_group": "A"},

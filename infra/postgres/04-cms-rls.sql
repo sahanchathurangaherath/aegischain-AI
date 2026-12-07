@@ -1,5 +1,5 @@
 -- =============================================================================
--- Step 2.1: Fail-Closed FORCE ROW LEVEL SECURITY on all `cms.*` tables
+-- Fail-Closed FORCE ROW LEVEL SECURITY on all `cms.*` tables
 -- Run as `cms_migrator` immediately after `manage.py migrate`
 -- =============================================================================
 
@@ -7,12 +7,32 @@ DO $$
 DECLARE tbl TEXT;
 BEGIN
     FOREACH tbl IN ARRAY ARRAY[
+        'fabric_pools',
+        'fabric_allocations',
         'fabric_rolls',
         'roll_inspections',
         'roll_ledger',
         'markers',
+        'marker_points',
+        'marker_ratios',
+        'mini_markers',
+        'cutting_tables',
+        'plant_holidays',
+        'table_day_overrides',
+        'order_clubs',
+        'order_club_members',
         'cut_orders',
+        'cuts',
+        'cut_dockets',
+        'cut_docket_segments',
+        'lay_sheets',
+        'lay_sheet_roll_lines',
+        'cost_comparisons',
         'lay_qc_inspections',
+        'lay_executions',
+        'variance_records',
+        'reoptimization_runs',
+        'cut_batches',
         'cut_panel_qc',
         'recut_requests',
         'cut_bundles',
