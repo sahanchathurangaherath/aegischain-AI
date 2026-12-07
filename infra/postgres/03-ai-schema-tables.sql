@@ -50,6 +50,25 @@ CREATE TABLE IF NOT EXISTS ai.approval_requests (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE ai.approval_requests ADD COLUMN IF NOT EXISTS agent_name VARCHAR(64) NOT NULL DEFAULT 'aegis_supervisor';
+ALTER TABLE ai.approval_requests ADD COLUMN IF NOT EXISTS severity VARCHAR(16) NOT NULL DEFAULT 'MEDIUM';
+ALTER TABLE ai.approval_requests ADD COLUMN IF NOT EXISTS target_resource_id VARCHAR(128);
+ALTER TABLE ai.approval_requests ADD COLUMN IF NOT EXISTS target_resource_version INTEGER;
+ALTER TABLE ai.approval_requests ADD COLUMN IF NOT EXISTS required_approver_role VARCHAR(64) NOT NULL DEFAULT 'cutting_supervisor';
+ALTER TABLE ai.approval_requests ADD COLUMN IF NOT EXISTS decision_notes TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS ai.llm_usage_ledger (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL,
+    branch_id UUID,
+    user_id UUID,
+    model_name VARCHAR(64) NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    correlation_id VARCHAR(128),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS ai.doc_chunks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL,
@@ -62,7 +81,7 @@ CREATE TABLE IF NOT EXISTS ai.doc_chunks (
 DO $$
 DECLARE tbl TEXT;
 BEGIN
-    FOREACH tbl IN ARRAY ARRAY['assessments', 'deliberations', 'approval_requests', 'doc_chunks'] LOOP
+    FOREACH tbl IN ARRAY ARRAY['assessments', 'deliberations', 'approval_requests', 'llm_usage_ledger', 'doc_chunks'] LOOP
         EXECUTE format('ALTER TABLE ai.%I ENABLE ROW LEVEL SECURITY', tbl);
         EXECUTE format('ALTER TABLE ai.%I FORCE ROW LEVEL SECURITY', tbl);
         EXECUTE format('DROP POLICY IF EXISTS tenant_iso_%I ON ai.%I', tbl, tbl);

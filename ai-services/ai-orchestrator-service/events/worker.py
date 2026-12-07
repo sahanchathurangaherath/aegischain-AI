@@ -31,7 +31,15 @@ async def handle_message(message: aio_pika.IncomingMessage) -> None:
             logger.warning("skipping_event_missing_tenant", event_id=event_id, event_type=event_type)
             return
 
-        risk = "high" if any(k in event_type for k in ("failed", "delayed", "shortage", "low")) else "low"
+        # Tier-1 deterministic threshold gate ($0 LLM cost)
+        high_risk_keywords = ("failed", "delayed", "shortage", "low", "leakage", "anomaly", "scrap")
+        risk = "high" if any(k in event_type for k in high_risk_keywords) else "low"
+        if "variance" in event_type:
+            try:
+                if abs(float(payload.get("variance_percent", 0))) >= 3.0:
+                    risk = "high"
+            except (TypeError, ValueError):
+                pass
         escalated = risk in {"high", "critical"}
 
         async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
@@ -70,6 +78,31 @@ async def handle_message(message: aio_pika.IncomingMessage) -> None:
                             json.dumps(["Review flagged operational event"] if escalated else []),
                         ),
                     )
+
+                    if escalated:
+                        proposed = {
+                            "action_type": "HOLD_LAY_QC_REVIEW" if "lay_qc" in event_type else "HOLD_CUT_ORDER_AUDIT",
+                            "target_service": "cms",
+                            "target_resource_id": str(payload.get("lay_sheet_id") or payload.get("cut_order_id") or ""),
+                            "required_approver_role": "cutting_supervisor",
+                            "reason": f"Tier-1 automated gate flagged event `{event_type}` for human review.",
+                            "suggested_payload": payload,
+                        }
+                        await cur.execute(
+                            """
+                            INSERT INTO ai.approval_requests (
+                                tenant_id, branch_id, target_service, proposed_action,
+                                status, agent_name, severity, target_resource_id, required_approver_role
+                            )
+                            VALUES (%s, %s, 'cms', %s::jsonb, 'pending', 'system1_reflex', 'HIGH', %s, 'cutting_supervisor')
+                            """,
+                            (
+                                tenant_id,
+                                branch_id,
+                                json.dumps(proposed),
+                                proposed["target_resource_id"] or None,
+                            ),
+                        )
         logger.info("event_assessed", event_id=event_id, event_type=event_type, risk=risk)
 
 

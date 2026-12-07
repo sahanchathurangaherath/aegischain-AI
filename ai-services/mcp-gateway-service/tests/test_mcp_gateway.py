@@ -31,7 +31,14 @@ def test_tool_list_filters_by_module_and_permission() -> None:
         resp = asyncio.run(_req("GET", "/api/v1/mcp/tools"))
         assert resp.status_code == 200
         names = {t["name"] for t in resp.json()["tools"]}
-        assert names == {"core_get_order_book", "cms_get_rolls", "cms_get_rsms_scenarios"}
+        assert names == {
+            "core_get_order_book",
+            "cms_get_rolls",
+            "cms_get_rsms_scenarios",
+            "cms_get_fabric_reconciliation",
+            "cms_get_recut_matching_rolls",
+            "cms_get_scrap_anomalies",
+        }
     finally:
         app.dependency_overrides.clear()
 
@@ -79,5 +86,34 @@ def test_mcp_jsonrpc_tools_list_and_denied_call() -> None:
         )
         assert r_deny.status_code == 200
         assert r_deny.json()["error"]["message"] == "TOOL_PERMISSION_DENIED"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_new_cms_audit_tools_rbac_and_query_params() -> None:
+    # Unauthorized caller (only core permission) gets 403 on CMS reconciliation tool
+    _override_caller(entitled=["core"], perms=["core.order_book.view"])
+    try:
+        denied = asyncio.run(_req("POST", "/tools/cms_get_fabric_reconciliation"))
+        assert denied.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+
+    # Authorized CMS caller forwards query params to upstream GET analytics endpoint
+    _override_caller(entitled=["core", "cms"], perms=["cms.roll.view", "cms.qc.view"])
+    fake_resp = httpx.Response(200, json=[{"cut_order_no": "CO-1", "unaccounted_m": "7.7460"}])
+    try:
+        with patch("httpx.AsyncClient.get", new=AsyncMock(return_value=fake_resp)) as mock_get:
+            ok = asyncio.run(
+                _req(
+                    "POST",
+                    "/tools/cms_get_fabric_reconciliation",
+                    json_body={"sales_order_no": "SO-2026-221"},
+                )
+            )
+            assert ok.status_code == 200
+            assert ok.json()["ok"] is True
+            assert ok.json()["data"][0]["cut_order_no"] == "CO-1"
+            assert mock_get.call_args.kwargs["params"] == {"sales_order_no": "SO-2026-221"}
     finally:
         app.dependency_overrides.clear()

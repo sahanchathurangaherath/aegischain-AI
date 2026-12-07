@@ -178,6 +178,60 @@ TOOL_CATALOG: dict[str, ToolSpec] = {
         path="/api/v1/cms/cutting-tables/",
         description="Read cutting table capacities (daily productive minutes, operators, efficiency).",
     ),
+    "cms_get_fabric_reconciliation": ToolSpec(
+        name="cms_get_fabric_reconciliation",
+        service="cms",
+        module_code="cms",
+        required_permission="cms.roll.view",
+        method="GET",
+        path="/api/v1/cms/analytics/fabric-reconciliation/",
+        description="Read deterministic Decimal fabric reconciliation (issued vs expected vs returns vs scrap).",
+    ),
+    "cms_get_cut_to_bundle_audit": ToolSpec(
+        name="cms_get_cut_to_bundle_audit",
+        service="cms",
+        module_code="cms",
+        required_permission="cms.cut_order.view",
+        method="GET",
+        path="/api/v1/cms/analytics/cut-to-bundle-audit/",
+        description="Reconcile CutBatch accepted quantities against CutBundle quantities and missing components.",
+    ),
+    "cms_get_recut_matching_rolls": ToolSpec(
+        name="cms_get_recut_matching_rolls",
+        service="cms",
+        module_code="cms",
+        required_permission="cms.roll.view",
+        method="GET",
+        path="/api/v1/cms/analytics/recut-matching-rolls/",
+        description="Find AVAILABLE remnant rolls matching a RecutRequest's exact shade and shrinkage group.",
+    ),
+    "cms_get_scrap_anomalies": ToolSpec(
+        name="cms_get_scrap_anomalies",
+        service="cms",
+        module_code="cms",
+        required_permission="cms.roll.view",
+        method="GET",
+        path="/api/v1/cms/analytics/scrap-anomalies/",
+        description="Detect suspicious scrap write-offs exceeding rolling average or logged without QC failure.",
+    ),
+    "cms_get_recuts": ToolSpec(
+        name="cms_get_recuts",
+        service="cms",
+        module_code="cms",
+        required_permission="cms.qc.view",
+        method="GET",
+        path="/api/v1/cms/recuts/",
+        description="Read CMS defect-linked recut requests and approval statuses.",
+    ),
+    "cms_get_panel_qc": ToolSpec(
+        name="cms_get_panel_qc",
+        service="cms",
+        module_code="cms",
+        required_permission="cms.qc.view",
+        method="GET",
+        path="/api/v1/cms/panel-qc/",
+        description="Read post-cutting panel QC inspection results and defect reasons.",
+    ),
     "ems_get_vendors": ToolSpec(
         name="ems_get_vendors",
         service="ems",
@@ -304,7 +358,8 @@ async def _execute_tool(
                 }
                 resp = await client.post(url, headers=headers, json=body)
             else:
-                resp = await client.get(url, headers=headers)
+                query_params = {k: str(v) for k, v in (arguments or {}).items() if v is not None}
+                resp = await client.get(url, headers=headers, params=query_params or None)
 
             if resp.status_code >= 500:
                 opened = circuit_breaker.record_failure(tool.service)
